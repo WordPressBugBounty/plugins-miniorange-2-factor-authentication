@@ -154,7 +154,7 @@ if ( ! class_exists( 'Mo_2f_Ajax' ) ) {
 						wp_send_json_error( MoWpnsMessages::mo2f_user_limit_exceeded_plain_message() );
 					}
 					if ( ! $ga_secret ) {
-						$ga_secret = get_user_meta( $mo2f_user->ID, 'mo2f_secret_ga', true );
+						$ga_secret = MO2f_Utility::mo2f_decrypt_ga_secret( $mo2f_user->ID, get_user_meta( $mo2f_user->ID, 'mo2f_secret_ga', true ) );
 					}
 					$google_response = json_decode( $this->mo2f_onprem_cloud_obj->mo2f_validate_google_auth( $email, $otp_token, $ga_secret ), true );
 					if ( json_last_error() === JSON_ERROR_NONE ) {
@@ -162,7 +162,7 @@ if ( ! class_exists( 'Mo_2f_Ajax' ) ) {
 							$response = json_decode( $this->mo2f_onprem_cloud_obj->mo2f_update_user_info( $mo2f_user->ID, true, MoWpnsConstants::GOOGLE_AUTHENTICATOR, MoWpnsConstants::SUCCESS_RESPONSE, MoWpnsConstants::MO_2_FACTOR_PLUGIN_SETTINGS, true, $email, null ), true );
 							if ( json_last_error() === JSON_ERROR_NONE ) {
 								if ( MoWpnsConstants::SUCCESS_RESPONSE === $response['status'] ) {
-									delete_transient( 'mo2f_attempts_before_redirect_' . $mo2f_user->ID );
+									MoWpnsUtility::mo2f_reset_login_attempts( $mo2f_user->ID );
 									delete_user_meta( $mo2f_user->ID, 'mo2f_2FA_method_to_configure' );
 									delete_user_meta( $mo2f_user->ID, 'mo2f_configure_2FA' );
 									delete_user_meta( $mo2f_user->ID, 'mo2f_google_auth' );

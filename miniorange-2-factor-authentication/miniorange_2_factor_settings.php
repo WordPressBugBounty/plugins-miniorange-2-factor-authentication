@@ -6,10 +6,10 @@
  */
 
 /**
- * Plugin Name: miniOrange 2FA – Two Factor Authentication for WordPress (Passkey, OTP, SMS, Email, Google Authenticator)
+ * Plugin Name: Two-Factor Authentication (2FA) – Passkey & Google Authenticator
  * Plugin URI: https://miniorange.com
  * Description: This TFA plugin provides various two-factor authentication methods as an additional layer of security after the default WordPress login. Free plan: unlimited users with Google Authenticator, Email OTP, Security Questions (KBA), and Passkey; premium unlocks SMS/WhatsApp OTP, Authy/LastPass/Microsoft Authenticator, and advanced policies.
- * Version: 6.6.1
+ * Version: 6.7.0
  * Author: miniOrange
  * Author URI: https://miniorange.com
  * Text Domain: miniorange-2-factor-authentication
@@ -44,7 +44,7 @@ require __DIR__ . DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR . 'new-
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'traits' . DIRECTORY_SEPARATOR . 'class-instance.php';
 
 define( 'MO_HOST_NAME', 'https://login.xecurify.com' );
-define( 'MO2F_VERSION', '6.6.1' );
+define( 'MO2F_VERSION', '6.7.0' );
 define( 'MO2F_PLUGIN_URL', ( plugin_dir_url( __FILE__ ) ) );
 define( 'MO2F_TEST_MODE', false );
 define( 'MO2F_IS_ONPREM', get_option( 'is_onprem', 1 ) );
@@ -398,7 +398,8 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 				'mo2f-dismiss-first-setup-nudge'
 			);
 
-			echo '<div class="notice notice-info is-dismissible MOWrn">';
+			// Inline border color since WP core's notice-info blue doesn't match the plugin's own brand blue (--mo2f-blue), and this notice can render on pages that never load the plugin's CSS.
+			echo '<div class="notice notice-info is-dismissible MOWrn" style="border-left-color:#2271b1;">';
 			echo '<p><strong>' . esc_html__( 'Secure your site: complete your first 2FA setup', 'miniorange-2-factor-authentication' ) . '</strong></p>';
 			echo '<p>' . esc_html__( 'No users have completed 2FA setup yet. Configure 2FA now to protect WordPress logins from unauthorized access.', 'miniorange-2-factor-authentication' ) . '</p>';
 			// Inline colors since this notice can render on pages that never load the plugin's CSS.
@@ -1093,6 +1094,12 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 require_once 'class-mo2f-classloader.php';
 $mo2f_class_loader = new Mo2f_Classloader( 'TwoFA', realpath( __DIR__ . DIRECTORY_SEPARATOR . '..' ) );
 $mo2f_class_loader->mo2f_autoload();
+// Mo2f_Wpns_Ajax lives in the global namespace, so the TwoFA-namespace-only
+// autoloader above never loads it -- it has never been required anywhere,
+// which silently disabled its Elementor/Theme-My-Login/dm_signin_form AJAX
+// login integrations and its own login-security AJAX handlers since this
+// file was first added to the plugin.
+require_once __DIR__ . DIRECTORY_SEPARATOR . 'controllers' . DIRECTORY_SEPARATOR . 'class-wpns-ajax.php';
 new Miniorange_TwoFactor();
 Mo2fInit::instance();
 

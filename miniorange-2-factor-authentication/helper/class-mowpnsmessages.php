@@ -46,6 +46,7 @@ if ( ! class_exists( 'MoWpnsMessages' ) ) {
 		const ACCOUNT_EXISTS         = 'ACCOUNT_EXISTS';
 		const ALREADY_ACCOUNT_EXISTS = 'ALREADY_ACCOUNT_EXISTS';
 
+		const SESSION_EXPIRED       = 'SESSION_EXPIRED';
 		const INVALID_OTP           = 'INVALID_OTP';
 		const INVALID_PHONE         = 'INVALID_PHONE';
 		const INVALID_INPUT         = 'INVALID_INPUT';
@@ -249,10 +250,11 @@ if ( ! class_exists( 'MoWpnsMessages' ) ) {
 						self::IP_WHITELISTED              => __( 'IP has been whitelisted successfully', 'miniorange-2-factor-authentication' ),
 						self::INVALID_IP_FORMAT           => __( 'Please enter Valid IP Range.', 'miniorange-2-factor-authentication' ),
 						self::DEACTIVATE_PLUGIN           => __( 'Plugin deactivated successfully', 'miniorange-2-factor-authentication' ),
-						self::GET_BACKUP_CODES            => __( "<div class='mo2f-custom-notice notice notice-warning backupcodes-notice MOWrn'><p><p class='notice-message'><b>Please download backup codes using the 'Get backup codes' button to avoid getting locked out. Backup codes will be emailed as well as downloaded.</b></p><button class='backup_codes_dismiss notice-button'><i>NEVER SHOW AGAIN</i></button></p></div>", 'miniorange-2-factor-authentication' ),
+						self::GET_BACKUP_CODES            => __( "<div class='mo2f-custom-notice notice notice-warning backupcodes-notice MOWrn'><p class='notice-message'><b>Please download backup codes using the 'Get backup codes' button to avoid getting locked out. Backup codes will be emailed as well as downloaded.</b></p><button class='backup_codes_dismiss notice-button'><i>NEVER SHOW AGAIN</i></button></div>", 'miniorange-2-factor-authentication' ),
 						self::REG_SUCCESS                 => __( 'Your account has been retrieved successfully.', 'miniorange-2-factor-authentication' ),
 						self::ACCOUNT_EXISTS              => __( 'You already have an account with miniOrange. Please enter a valid password.', 'miniorange-2-factor-authentication' ),
 						self::ALREADY_ACCOUNT_EXISTS      => __( 'You already have an account with miniOrange. Please click on "Already have an account?" to continue.', 'miniorange-2-factor-authentication' ),
+						self::SESSION_EXPIRED              => __( 'Your login session has expired. Please go back and log in again.', 'miniorange-2-factor-authentication' ),
 						self::INVALID_OTP                 => __( 'Invalid one time passcode. Please enter a valid passcode.', 'miniorange-2-factor-authentication' ),
 						self::INVALID_PHONE               => __( 'Please enter a valid phone number.', 'miniorange-2-factor-authentication' ),
 						self::INVALID_INPUT               => __( 'Please enter a valid value in the OTP length field.', 'miniorange-2-factor-authentication' ),
@@ -267,7 +269,7 @@ if ( ! class_exists( 'MoWpnsMessages' ) ) {
 						self::UNBLOCK_CONFIRMATION        => __( 'Are you sure you want to unblock this user?', 'miniorange-2-factor-authentication' ),
 						self::PHONE_NUMBER_MISMATCH       => __( "The current phone number is different from the phone number on which OTP is sent. Please enter the phone number and click on 'Validate OTP' button again.", 'miniorange-2-factor-authentication' ),
 						self::CHAT_ID_MISMATCH            => __( "The current Chat ID is different from the Chat ID on which OTP is sent. Please enter the Chat ID and click on 'Verify' button again.", 'miniorange-2-factor-authentication' ),
-						self::WHITELIST_SELF              => __( "<div class='mo2f-custom-notice notice notice-warning whitelistself-notice MOWrn'><p><p class='notice-message'>It looks like you have not whitelisted your IP. Whitelist your IP as you can get blocked from your site.</p><button class='whitelist_self notice-button'><i>WhiteList</i></button></p></div>", 'miniorange-2-factor-authentication' ),
+						self::WHITELIST_SELF              => __( "<div class='mo2f-custom-notice notice notice-warning whitelistself-notice MOWrn'><p class='notice-message'>It looks like you have not whitelisted your IP. Whitelist your IP as you can get blocked from your site.</p><button class='whitelist_self notice-button'><i>WhiteList</i></button></div>", 'miniorange-2-factor-authentication' ),
 						self::ADMIN_IP_WHITELISTED        => __( "<div class='mo2f-custom-notice notice notice-warning MOWrn'>\n                                                       <p class='notice-message'>Your IP has been whitelisted. In the IP Blocking settings, you can remove your IP address from the whitelist if you want to do so.</p>\n                                                   </div>", 'miniorange-2-factor-authentication' ),
 						self::LOW_SMS_TRANSACTIONS        => sprintf(
 							/* translators: %1$s: plugin url, %2$s: recharge link */

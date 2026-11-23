@@ -53,6 +53,14 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		/**
 		 * Shows a short 2FA status note on the WooCommerce "My Account" dashboard.
 		 *
+		 * The "Manage two-factor authentication" link points at a wp-admin page.
+		 * WooCommerce redirects any user without the `edit_posts` capability
+		 * (e.g. the Customer/Subscriber roles) away from wp-admin entirely by
+		 * default (WC_Admin::prevent_admin_access()), before our page ever
+		 * loads -- so linking there for a plain customer is a dead end. Only
+		 * show the link to users who can actually reach it; everyone else gets
+		 * the status message without a link that would just bounce them.
+		 *
 		 * @return void
 		 */
 		public function mo2f_render_wc_account_trust_badge() {
@@ -60,10 +68,10 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 			if ( ! $current_user || 0 === $current_user->ID ) {
 				return;
 			}
-			$main_handler   = new Mo2f_Main_Handler();
-			$twofa_required = $main_handler->mo2f_check_if_twofa_is_enabled( $current_user );
-			$account_url    = admin_url( 'admin.php?page=mo_2fa_my_account' );
-			$box_style      = 'margin:0 0 20px;padding:12px 16px;border:1px solid #d9dde1;border-left:4px solid #1f6f64;border-radius:4px;background:#f7faf9;font-size:14px;line-height:1.5;';
+			$main_handler       = new Mo2f_Main_Handler();
+			$twofa_required     = $main_handler->mo2f_check_if_twofa_is_enabled( $current_user );
+			$can_reach_wp_admin = current_user_can( 'edit_posts' );
+			$box_style          = 'margin:0 0 20px;padding:12px 16px;border:1px solid #d9dde1;border-left:4px solid #1f6f64;border-radius:4px;background:#f7faf9;font-size:14px;line-height:1.5;';
 
 			if ( $twofa_required ) {
 				$message = esc_html__( 'Your account requires two-factor authentication for sign-in.', 'miniorange-2-factor-authentication' );
@@ -72,9 +80,16 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 			}
 
 			echo '<div class="mo2f-wc-trust-badge" style="' . esc_attr( $box_style ) . '">'
-				. '&#x1F512; ' . $message . ' ' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $message is esc_html__() output, escaped at assignment above.
-				. '<a href="' . esc_url( $account_url ) . '">' . esc_html__( 'Manage two-factor authentication', 'miniorange-2-factor-authentication' ) . '</a>'
-				. '</div>';
+				. '&#x1F512; ' . $message . ' '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $message is esc_html__() output, escaped at assignment above.
+
+			if ( $can_reach_wp_admin ) {
+				$account_url = admin_url( 'admin.php?page=mo_2fa_my_account' );
+				echo '<a href="' . esc_url( $account_url ) . '">' . esc_html__( 'Manage two-factor authentication', 'miniorange-2-factor-authentication' ) . '</a>';
+			} else {
+				echo esc_html__( 'Contact the site administrator to set this up for your account.', 'miniorange-2-factor-authentication' );
+			}
+
+			echo '</div>';
 		}
 
 		/**
@@ -128,18 +143,40 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 				}
 			}
 
-			$user_ip        = $mo2f_mo_wpns_utility->get_client_ip();
-			$user_ip        = sanitize_text_field( $user_ip );
-			$mo_wpns_config = new MoWpnsHandler();
-			$is_whitelisted = $mo_wpns_config->mo2f_is_whitelisted( $user_ip );
-			$is_ip_blocked  = false;
-			if ( ! $is_whitelisted ) {
-				$is_ip_blocked = $mo_wpns_config->is_ip_blocked_in_anyway( $user_ip );
+			if ( $this->mo2f_is_login_related_request() ) {
+				$user_ip        = $mo2f_mo_wpns_utility->get_client_ip();
+				$user_ip        = sanitize_text_field( $user_ip );
+				$mo_wpns_config = new MoWpnsHandler();
+				$is_whitelisted = $mo_wpns_config->mo2f_is_whitelisted( $user_ip );
+				$is_ip_blocked  = false;
+				if ( ! $is_whitelisted ) {
+					$is_ip_blocked = $mo_wpns_config->is_ip_blocked_in_anyway( $user_ip );
+				}
+				if ( $is_ip_blocked ) {
+					include_once 'mo-block.html';
+					exit;
+				}
 			}
-			if ( $is_ip_blocked ) {
-				include_once 'mo-block.html';
-				exit;
+		}
+
+		/**
+		 * Whether the current request is an authentication entry point (the
+		 * login page or XML-RPC) rather than an ordinary front-end/admin page
+		 * view. IP blocking is meant to stop login attempts, not take the
+		 * whole site offline for every visitor -- which is what happened when
+		 * this ran on every request: on any site behind a reverse proxy or
+		 * CDN, every visitor shares the same REMOTE_ADDR, so ordinary bot
+		 * traffic against wp-login.php could get that one shared "IP"
+		 * blocked and lock out the entire site, admins included.
+		 *
+		 * @return bool
+		 */
+		private function mo2f_is_login_related_request() {
+			global $pagenow;
+			if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) {
+				return true;
 			}
+			return isset( $pagenow ) && 'wp-login.php' === $pagenow;
 		}
 
 		/**
@@ -265,6 +302,22 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		 * once the configured threshold is reached. Caller already excludes
 		 * whitelisted IPs.
 		 *
+		 * The counter and its window-expiry live together in one wp_options row
+		 * (a JSON blob) so "reset if the window expired, then increment" can be
+		 * done as a single read-modify-write under `SELECT ... FOR UPDATE`
+		 * inside a transaction. A bare atomic `UPDATE ... SET value = value + 1`
+		 * is not enough here: this counter also has to conditionally reset on
+		 * window expiry, and two concurrent requests racing into that reset
+		 * branch at once (e.g. right as the window turns over) can each wipe
+		 * out increments the other just landed -- row-level locking is what
+		 * actually closes that race, not just the increment being atomic.
+		 * (The same class of bug -- a transient read-then-write -- was fixed
+		 * for the per-account OTP-attempt counter in
+		 * MoWpnsUtility::mo2f_decrement_login_attempts(); a plain option is
+		 * used here instead of a transient for the same reason given there:
+		 * transients can live purely in an external object cache and never
+		 * touch the options table at all.)
+		 *
 		 * @param string $user_ip IP address of the failed login attempt.
 		 * @return void
 		 */
@@ -277,11 +330,44 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 			$time_window  = isset( $settings['time_window'] ) ? (int) $settings['time_window'] : 300;
 			$lockout_time = isset( $settings['lockout_time'] ) ? (int) $settings['lockout_time'] : 1800;
 
-			$transient_key = 'mo2f_bf_attempts_' . md5( 'ip_' . $user_ip );
-			$attempts       = (int) get_transient( $transient_key );
-			++$attempts;
-			if ( $attempts >= $max_attempts ) {
-				delete_transient( $transient_key );
+			global $wpdb;
+			$option_name = 'mo2f_bf_attempts_' . md5( 'ip_' . $user_ip );
+			$now         = time();
+
+			// Make sure the row exists before we try to lock it. The unique index
+			// on option_name makes this safe under concurrency: if two requests
+			// race here, the loser's INSERT just no-ops instead of erroring.
+			$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- atomic upsert, see docblock above.
+				$wpdb->prepare(
+					"INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')
+						ON DUPLICATE KEY UPDATE option_name = option_name",
+					$option_name,
+					wp_json_encode( array( 'count' => 0, 'expiry' => 0 ) )
+				)
+			);
+
+			$wpdb->query( 'START TRANSACTION' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- row lock needs a real transaction.
+			$raw  = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s FOR UPDATE", $option_name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- SELECT ... FOR UPDATE can't go through the options cache.
+			$data = json_decode( (string) $raw, true );
+			if ( ! is_array( $data ) || ! isset( $data['count'], $data['expiry'] ) || (int) $data['expiry'] < $now ) {
+				$data = array(
+					'count'  => 0,
+					'expiry' => $now + $time_window,
+				);
+			}
+			++$data['count'];
+			$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- writing back inside the locked transaction.
+				$wpdb->prepare(
+					"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s",
+					wp_json_encode( $data ),
+					$option_name
+				)
+			);
+			$wpdb->query( 'COMMIT' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- closes the transaction started above.
+			wp_cache_delete( $option_name, 'options' );
+
+			if ( $data['count'] >= $max_attempts ) {
+				delete_option( $option_name );
 				$mo_wpns_config = new MoWpnsHandler();
 				$mo_wpns_config->mo_wpns_block_ip(
 					$user_ip,
@@ -289,9 +375,7 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 					false,
 					$lockout_time
 				);
-				return;
 			}
-			set_transient( $transient_key, $attempts, $time_window );
 		}
 	}
 }

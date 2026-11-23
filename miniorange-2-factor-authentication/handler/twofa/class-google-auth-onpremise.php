@@ -7,17 +7,11 @@
 
 namespace TwoFA\Handler\Twofa;
 
-use TwoFA\Handler\Twofa\Mo2f_GAuth_AESEncryption;
 use Exception;
 use TwoFA\Traits\Instance;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
-
-/**
- * Class-mo2f-gauth-aesencryption.php file included.
- */
-require_once __DIR__ . DIRECTORY_SEPARATOR . 'class-mo2f-gauth-aesencryption.php';
 
 if ( ! class_exists( 'Google_Auth_Onpremise' ) ) {
 	/**
@@ -48,10 +42,7 @@ if ( ! class_exists( 'Google_Auth_Onpremise' ) ) {
 		 * @return void
 		 */
 		public function mo_g_auth_set_secret( $user_id, $secret ) {
-			$key = $this->random_str( 8 );
-			update_user_meta( $user_id, 'mo2f_get_auth_rnd_string', $key );
-			$secret = Mo2f_GAuth_AESEncryption::encrypt_data_ga( $secret, $key );
-			update_user_meta( $user_id, 'mo2f_gauth_key', $secret );
+			update_user_meta( $user_id, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $secret ) );
 		}
 
 		/**
@@ -61,10 +52,7 @@ if ( ! class_exists( 'Google_Auth_Onpremise' ) ) {
 		 * @return string
 		 */
 		public function mo_a_auth_get_secret( $user_id ) {
-			$key    = get_user_meta( $user_id, 'mo2f_get_auth_rnd_string', true );
-			$secret = get_user_meta( $user_id, 'mo2f_gauth_key', true );
-			$secret = Mo2f_GAuth_AESEncryption::decrypt_data( $secret, $key );
-			return $secret;
+			return MO2f_Utility::mo2f_decrypt_ga_secret( $user_id, get_user_meta( $user_id, 'mo2f_secret_ga', true ) );
 		}
 
 		/**

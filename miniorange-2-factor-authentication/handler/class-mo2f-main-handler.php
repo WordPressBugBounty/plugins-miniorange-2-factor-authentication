@@ -86,7 +86,22 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				add_action( 'login_head', array( $this, 'mo2f_magic_link_mandatory_login_css' ) );
 				add_action( 'login_enqueue_scripts', array( $this, 'mo2f_magic_link_enqueue_assets' ) );
 				add_filter( 'authenticate', array( $this, 'mo2f_block_password_login_if_mandatory' ), 30, 3 );
+				add_action( 'admin_notices', array( $this, 'mo2f_show_enforcement_disabled_notice' ) );
 			}
+		}
+
+		/**
+		 * Warns site admins while MO2F_DISABLE_2FA_ENFORCEMENT is active, so the
+		 * emergency switch can't become a silent, forgotten state after the lockout
+		 * that prompted it is resolved.
+		 *
+		 * @return void
+		 */
+		public function mo2f_show_enforcement_disabled_notice() {
+			if ( ! defined( 'MO2F_DISABLE_2FA_ENFORCEMENT' ) || ! MO2F_DISABLE_2FA_ENFORCEMENT || ! current_user_can( 'manage_options' ) ) {
+				return;
+			}
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'miniOrange 2-Factor: 2FA enforcement is currently disabled site-wide because MO2F_DISABLE_2FA_ENFORCEMENT is set in wp-config.php. Remove it once you no longer need the emergency login bypass.', 'miniorange-2-factor-authentication' ) . '</p></div>';
 		}
 
 		/**
@@ -395,6 +410,10 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$user_details       = get_transient( $session_id_encrypt . 'mo2f_user_transaction_details' );
 			$method_name        = isset( $post['auth_method'] ) ? sanitize_text_field( wp_unslash( $post['auth_method'] ) ) : null;
 			$inline_popup       = new Mo2f_Common_Helper();
+			if ( empty( $user_details ) ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SESSION_EXPIRED ) );
+				return;
+			}
 			if ( 'PASSWORD_VALIDATED' === $user_details['login_status']
 				&& ! $inline_popup->mo2f_guard_2fa_configuration_request( $user_details['user_id'], $method_name ) ) {
 				wp_send_json_error( 'Unauthorized.' );
@@ -654,17 +673,26 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$session_id_encrypt = isset( $post['session_id'] ) ? sanitize_text_field( wp_unslash( $post['session_id'] ) ) : '';
 			$common_helper      = new Mo2f_Common_Helper();
 			$user_details       = get_transient( $session_id_encrypt . 'mo2f_user_transaction_details' );
-			$error              = $common_helper->mo2f_is_validation_error( $user_details );
+			MO2f_Utility::mo2f_debug_file(
+				'mo2f_process_validation_success - session_id=' . ( $session_id_encrypt ? substr( $session_id_encrypt, 0, 12 ) . '...' : '(empty)' )
+				. ' user_details_found=' . ( $user_details ? '1' : '0' )
+				. ' login_status=' . ( is_array( $user_details ) && isset( $user_details['login_status'] ) ? $user_details['login_status'] : '(n/a)' )
+				. ' post_twofa_status=' . ( isset( $post['twofa_status'] ) ? sanitize_text_field( wp_unslash( $post['twofa_status'] ) ) : '(n/a)' )
+			);
+			$error = $common_helper->mo2f_is_validation_error( $user_details );
 			if ( ! empty( $error ) ) {
+				MO2f_Utility::mo2f_debug_file( 'mo2f_process_validation_success - ABORTED with validation error: ' . ( is_wp_error( $error ) ? $error->get_error_message() : wp_json_encode( $error ) ) );
 				return $error;
 			}
 			$redirect_to        = isset( $post['redirect_to'] ) ? esc_url_raw( wp_unslash( $post['redirect_to'] ) ) : '';
 			$mo2fa_login_status = isset( $post['twofa_status'] ) ? sanitize_text_field( wp_unslash( $post['twofa_status'] ) ) : '';
 			$user_id            = isset( $user_details['user_id'] ) ? $user_details['user_id'] : null;
 			if ( MoWpnsConstants::MO_2_FACTOR_PLUGIN_SETTINGS !== $mo2fa_login_status || get_transient( $session_id_encrypt . 'mo2f_is_kba_backup_configured' . $user_id ) ) {
+				MO2f_Utility::mo2f_debug_file( 'mo2f_process_validation_success - User_Id-' . $user_id . ' routed to mo2f_inline_setup_success (twofa_status=' . $mo2fa_login_status . ')' );
 				$inline_helper = new Mo2f_Common_Helper();
 				$inline_helper->mo2f_inline_setup_success( $user_details, $redirect_to, $session_id_encrypt );
 			} else {
+				MO2f_Utility::mo2f_debug_file( 'mo2f_process_validation_success - User_Id-' . $user_id . ' routed to mo2fa_pass2login' );
 				if ( get_site_option( 'mo2f_remember_device' ) ) {
 					do_action(
 						'mo2f_enterprise_plan_settings_action',
@@ -707,9 +735,15 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$mo2f_1stfactor_status   = $user_details['login_status'];
 			$session_id_encrypted    = $user_details['session_id'];
 			$is_page_protection_flow = get_site_transient( 'mo2f_page_protection_flow_' . $user_id );
+			MO2f_Utility::mo2f_debug_file(
+				'mo2fa_pass2login - User_Id-' . $user_id . ' login_status=' . $mo2f_1stfactor_status
+				. ' is_page_protection_flow=' . ( empty( $is_page_protection_flow ) ? '0' : '1' )
+				. ' redirect_to=' . ( $redirect_to ? $redirect_to : '(empty)' )
+			);
 			if ( ! empty( $is_page_protection_flow ) ) {
 				$page_protection_addon = apply_filters( 'mo2f_page_protection_addon_filter', false, 'mo2f_page_protection_update_details', array( 'user_id' => $user_id ) );
 				$redirect_url          = $mo2f_mo_wpns_utility->get_current_url();
+				MO2f_Utility::mo2f_debug_file( 'mo2fa_pass2login - User_Id-' . $user_id . ' took page-protection branch, redirecting to ' . $redirect_url . ' WITHOUT setting auth cookie here' );
 				wp_safe_redirect( $redirect_url );
 				exit;
 			}
@@ -722,10 +756,12 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 					$this->mo2f_set_trusted_device_cookie( $user_id );
 				}
 				wp_set_auth_cookie( $user_id, ! empty( $user_details['remember'] ) );
+				MO2f_Utility::mo2f_debug_file( 'mo2fa_pass2login - User_Id-' . $user_id . ' auth cookie set, about to redirect via mo2f_redirect_user_to' );
 				do_action( 'wp_login', $currentuser->user_login, $currentuser ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
 				$common_helper->mo2f_redirect_user_to( $currentuser, $redirect_to );
 				exit;
 			} else {
+				MO2f_Utility::mo2f_debug_file( 'mo2fa_pass2login - User_Id-' . $user_id . ' took the ELSE branch (no auth cookie set) -- login_status did not match MFA_COMPLETED/MFA_SKIPPED, or user_id was empty' );
 				$common_helper->mo2f_remove_current_activity( $session_id_encrypted );
 			}
 		}
@@ -858,7 +894,14 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		}
 
 		/**
-		 * It will call at the time of authentication .
+		 * It will call at the time of authentication. Runs at priority 40 on the
+		 * `authenticate` filter, after WordPress's own password check (20) -- so
+		 * $user is normally already a WP_User or a WP_Error by the time this runs,
+		 * and any earlier-priority plugin's decision is respected as-is instead of
+		 * being overridden. The direct wp_authenticate_username_password() call is
+		 * kept only as a fallback for the rare case this is invoked outside the
+		 * normal filter chain (e.g. the miniorange_pre_authenticate_user_login
+		 * action some integrations call directly) with $user still null.
 		 *
 		 * @param object $user It will carry the user detail.
 		 * @param string $username It will carry the username .
@@ -869,22 +912,20 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		public function mo2f_check_username_password( $user, $username, $password, $redirect_to = null ) {
 			global $mo2f_mo_wpns_utility;
 			$is_ajax_request = MO2f_Utility::get_index_value( 'GLOBALS', 'mo2f_is_ajax_request' );
-			if ( is_a( $user, 'WP_Error' ) && ! empty( $user ) ) {
+			if ( is_wp_error( $user ) ) {
 				if ( $is_ajax_request ) {
 					$data = MO2f_Utility::mo2f_show_error_on_login( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::INVALID_CREDS ) );
 					wp_send_json_success( $data );
-				} else {
-					return $user;
 				}
+				return $user;
 			}
-			$currentuser = wp_authenticate_username_password( $user, $username, $password );
+			$currentuser = ( $user instanceof \WP_User ) ? $user : wp_authenticate_username_password( $user, $username, $password );
 			if ( is_wp_error( $currentuser ) ) {
 				if ( $is_ajax_request ) {
 					$data = MO2f_Utility::mo2f_show_error_on_login( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::INVALID_CREDS ) );
 					wp_send_json_success( $data );
 				} else {
 					MO2f_Utility::mo2f_debug_file( 'Invalid username and password. User_IP-' . $mo2f_mo_wpns_utility->get_client_ip() );
-					$currentuser->add( 'invalid_username_password', '<strong>' . esc_html( 'ERROR' ) . '</strong>: ' . esc_html( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::INVALID_CREDS ) ) );
 					return $currentuser;
 				}
 			} else {
@@ -910,6 +951,13 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return string
 		 */
 		public function miniorange_initiate_2nd_factor( $currentuser, $redirect_to = '', $session_id_encrypt = null ) {
+			// Emergency escape hatch: lets an admin who's locked out restore password-only
+			// login by defining this in wp-config.php (FTP/hosting file-manager access is
+			// enough -- no working login required), without needing to have enabled
+			// anything in advance. See the "Help, I'm locked out" FAQ entry in readme.txt.
+			if ( defined( 'MO2F_DISABLE_2FA_ENFORCEMENT' ) && MO2F_DISABLE_2FA_ENFORCEMENT ) {
+				return $currentuser;
+			}
 			global $mo2fdb_queries, $mo2f_mo_wpns_utility, $mo2f_onprem_cloud_obj;
 			$pass2login = new Miniorange_Password_2Factor_Login();
 			MO2f_Utility::mo2f_debug_file( 'MO initiate 2nd factor User_IP-' . $mo2f_mo_wpns_utility->get_client_ip() . ' User_Id-' . $currentuser->ID . ' Email-' . $currentuser->user_email );
@@ -970,8 +1018,13 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 						$login_popup->mo2fa_prompt_mfa_form_for_user( $configure_array_method, $session_id_encrypt, $redirect_to );
 						exit;
 					} else {
-						$user = $this->mo2f_select_method_for_login( $currentuser, $mo2f_second_factor, $session_id_encrypt, $redirect_to );
-						return $user;
+						$this->mo2f_select_method_for_login( $currentuser, $mo2f_second_factor, $session_id_encrypt, $redirect_to );
+						// mo2f_select_method_for_login() always exits from within the dispatched
+						// method handler's mo2f_prompt_2fa_login(); reaching this line means no
+						// method handler ran, so fail explicitly instead of silently returning
+						// null (which the authenticate filter chain would read as "no opinion"
+						// and fall through to a generic, misleading auth-failure message).
+						return new WP_Error( 'mo2f_no_method_handler', __( 'Unable to start two-factor authentication for this account. Please contact your site administrator.', 'miniorange-2-factor-authentication' ) );
 					}
 				} elseif ( ! get_site_option( 'mo2f_disable_inline_registration' ) ) {
 					if ( get_site_option( 'mo2f_grace_period' ) && $common_helper->mo2f_is_grace_period_expired( $currentuser ) && MoWpnsConstants::GRACE_PERIOD_ACTION_BLOCK === $common_helper->mo2f_get_effective_graceperiod_action( $currentuser ) ) {
@@ -992,14 +1045,18 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		}
 
 		/**
-		 * True mandatory mode, unless MO2F_DISABLE_MAGIC_LINK_MANDATORY is set truthy
-		 * in wp-config.php -- an escape hatch so a site can't be fully locked out of
-		 * password login if outbound email breaks while mandatory mode is on.
+		 * True mandatory mode, unless MO2F_DISABLE_MAGIC_LINK_MANDATORY or the broader
+		 * MO2F_DISABLE_2FA_ENFORCEMENT is set truthy in wp-config.php -- an escape hatch
+		 * so a site can't be fully locked out of password login if outbound email breaks
+		 * while mandatory mode is on. An admin reaching for the emergency switch shouldn't
+		 * have to know there are two different constants for two different enforcement
+		 * paths, so the broader one satisfies this narrower check too.
 		 *
 		 * @return string
 		 */
 		private function mo2f_magic_link_mode() {
-			if ( defined( 'MO2F_DISABLE_MAGIC_LINK_MANDATORY' ) && MO2F_DISABLE_MAGIC_LINK_MANDATORY ) {
+			if ( ( defined( 'MO2F_DISABLE_MAGIC_LINK_MANDATORY' ) && MO2F_DISABLE_MAGIC_LINK_MANDATORY )
+				|| ( defined( 'MO2F_DISABLE_2FA_ENFORCEMENT' ) && MO2F_DISABLE_2FA_ENFORCEMENT ) ) {
 				return 'optional';
 			}
 			return get_site_option( 'mo2f_magic_link_login_mode', 'optional' );

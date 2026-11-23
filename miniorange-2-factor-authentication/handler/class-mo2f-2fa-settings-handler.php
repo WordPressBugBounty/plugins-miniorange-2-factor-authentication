@@ -14,6 +14,7 @@ use TwoFA\Helper\MoWpnsMessages;
 use TwoFA\Handler\Twofa\MO2f_Utility;
 use TwoFA\Helper\Mo2f_Common_Helper;
 use TwoFA\Helper\MoWpnsConstants;
+use TwoFA\Handler\Mo2f_Hardening_Handler;
 use TwoFA\Traits\Instance;
 
 if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
@@ -172,6 +173,24 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 				case 'mo2f_save_brute_force_lockout_settings':
 					$this->mo2f_save_brute_force_lockout_settings( $_POST );
 					break;
+				case 'mo2f_hide_wp_version_option':
+					$this->mo2f_save_hardening_toggle( 'mo2f_hide_wp_version', $_POST );
+					break;
+				case 'mo2f_security_headers_option':
+					$this->mo2f_save_hardening_toggle( 'mo2f_security_headers', $_POST );
+					break;
+				case 'mo2f_force_ssl_option':
+					$this->mo2f_save_hardening_toggle( 'mo2f_force_ssl', $_POST );
+					break;
+				case 'mo2f_disable_directory_listing_option':
+					$this->mo2f_save_directory_listing_setting( $_POST );
+					break;
+				case 'mo2f_block_uploads_exec_option':
+					$this->mo2f_save_uploads_exec_setting( $_POST );
+					break;
+				case 'mo2f_save_trusted_proxy_ips_option':
+					$this->mo2f_save_trusted_proxy_ips( $_POST );
+					break;
 				case 'mo2f_enable_shortcodes_option':
 					$this->mo2f_enable_shortcodes( $_POST );
 					break;
@@ -207,6 +226,14 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 					break;
 				case 'mo2f_send_test_slack_message':
 					do_action( 'mo2f_all_inclusive_plan_settings_action', 'mo2f_send_test_slack_message', $_POST );
+					wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::GET_YOUR_PLAN_UPGRADED ) );
+					break;
+				case 'mo2f_save_mixed_content_settings':
+					do_action( 'mo2f_all_inclusive_plan_settings_action', 'mo2f_save_mixed_content_settings', $_POST );
+					wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::GET_YOUR_PLAN_UPGRADED ) );
+					break;
+				case 'mo2f_run_mixed_content_scan':
+					do_action( 'mo2f_all_inclusive_plan_settings_action', 'mo2f_run_mixed_content_scan', $_POST );
 					wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::GET_YOUR_PLAN_UPGRADED ) );
 					break;
 				case 'mo2f_save_selected_2fa_methods':
@@ -643,6 +670,53 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 		}
 
 		/**
+		 * Saves a plain on/off website-hardening toggle (hide WP version, security
+		 * headers, force SSL) that needs no extra server-side effect beyond the
+		 * stored option itself.
+		 *
+		 * @param string $option_name Site option to update.
+		 * @param array  $post $_POST array.
+		 * @return void
+		 */
+		private function mo2f_save_hardening_toggle( $option_name, $post ) {
+			$enabled = isset( $post[ $option_name ] ) ? 'true' === sanitize_text_field( wp_unslash( $post[ $option_name ] ) ) : false;
+			update_site_option( $option_name, $enabled );
+			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+		}
+
+		/**
+		 * Saves the "Disable Directory Listing" setting and writes/removes the
+		 * matching rule in the site's root .htaccess file.
+		 *
+		 * @param array $post $_POST array.
+		 * @return void
+		 */
+		private function mo2f_save_directory_listing_setting( $post ) {
+			$enabled = isset( $post['mo2f_disable_directory_listing'] ) ? 'true' === sanitize_text_field( wp_unslash( $post['mo2f_disable_directory_listing'] ) ) : false;
+			if ( ! Mo2f_Hardening_Handler::instance()->mo2f_apply_directory_listing_rule( $enabled ) ) {
+				wp_send_json_error( __( "Settings couldn't be saved -- the site's .htaccess file isn't writable.", 'miniorange-2-factor-authentication' ) );
+			}
+			update_site_option( 'mo2f_disable_directory_listing', $enabled );
+			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+		}
+
+		/**
+		 * Saves the "Block PHP Execution in Uploads" setting and writes/removes the
+		 * matching rule in the uploads directory's .htaccess file.
+		 *
+		 * @param array $post $_POST array.
+		 * @return void
+		 */
+		private function mo2f_save_uploads_exec_setting( $post ) {
+			$enabled = isset( $post['mo2f_block_uploads_exec'] ) ? 'true' === sanitize_text_field( wp_unslash( $post['mo2f_block_uploads_exec'] ) ) : false;
+			if ( ! Mo2f_Hardening_Handler::instance()->mo2f_apply_uploads_exec_rule( $enabled ) ) {
+				wp_send_json_error( __( "Settings couldn't be saved -- the uploads directory's .htaccess file isn't writable.", 'miniorange-2-factor-authentication' ) );
+			}
+			update_site_option( 'mo2f_block_uploads_exec', $enabled );
+			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+		}
+
+		/**
 		 * Saves the automatic brute-force lockout settings.
 		 *
 		 * @param array $post $_POST array.
@@ -668,6 +742,22 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 					'lockout_time' => $lockout_time,
 				)
 			);
+			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+		}
+
+		/**
+		 * Saves the list of trusted reverse-proxy/CDN IPs or CIDR ranges used to
+		 * decide when to trust a forwarded-for header for the real visitor IP
+		 * (see MoWpnsUtility::get_client_ip()).
+		 *
+		 * @param array $post $_POST array.
+		 * @return void
+		 */
+		public function mo2f_save_trusted_proxy_ips( $post ) {
+			$raw     = isset( $post['mo2f_trusted_proxy_ips'] ) ? sanitize_textarea_field( wp_unslash( $post['mo2f_trusted_proxy_ips'] ) ) : '';
+			$entries = preg_split( '/[\r\n,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY );
+			$entries = array_values( array_unique( array_map( 'trim', $entries ) ) );
+			update_site_option( 'mo2f_trusted_proxy_ips', implode( "\n", $entries ) );
 			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
 		}
 	}

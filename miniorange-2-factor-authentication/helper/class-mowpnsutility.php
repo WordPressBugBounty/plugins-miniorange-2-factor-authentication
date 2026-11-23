@@ -93,10 +93,76 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 		 */
 		public static function get_client_ip() {
 			if ( ( isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] ) && ! empty( $_SERVER['REMOTE_ADDR'] ) && self::mo2f_is_valid_ip( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) ) ) ) {
-				return self::get_unique_ip( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) );
+				$remote_addr  = self::get_unique_ip( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) );
+				$forwarded_ip = self::mo2f_get_forwarded_ip_if_trusted( $remote_addr );
+				return '' !== $forwarded_ip ? $forwarded_ip : $remote_addr;
 			} else {
 				return 'UNKNOWN';
 			}
+		}
+
+		/**
+		 * Returns the original visitor IP from a forwarding header (CF-Connecting-IP
+		 * or X-Forwarded-For), but only when $remote_addr -- the peer that actually
+		 * connected to this server -- is itself one of the site's configured
+		 * trusted proxies. Without that check, any direct visitor could set either
+		 * header to an arbitrary value and spoof any IP, bypassing or framing
+		 * someone else for an IP block.
+		 *
+		 * @param string $remote_addr The directly-connecting peer's IP.
+		 * @return string The forwarded client IP, or '' if none applies.
+		 */
+		private static function mo2f_get_forwarded_ip_if_trusted( $remote_addr ) {
+			if ( ! self::mo2f_ip_is_trusted_proxy( $remote_addr ) ) {
+				return '';
+			}
+			if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
+				$candidate = self::get_unique_ip( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) );
+				if ( self::mo2f_is_valid_ip( $candidate ) ) {
+					return $candidate;
+				}
+			}
+			if ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+				// The left-most entry is the original client, by convention -- each
+				// proxy in the chain appends its own address to the right.
+				$candidate = self::get_unique_ip( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
+				if ( self::mo2f_is_valid_ip( $candidate ) ) {
+					return $candidate;
+				}
+			}
+			return '';
+		}
+
+		/**
+		 * Whether $ip matches one of the site's configured trusted-proxy IPs or
+		 * CIDR ranges (mo2f_trusted_proxy_ips -- one entry per line, set under the
+		 * Network Security tab). Empty/unconfigured means nothing is trusted, so
+		 * forwarding headers are ignored by default.
+		 *
+		 * @param string $ip IP to check.
+		 * @return bool
+		 */
+		public static function mo2f_ip_is_trusted_proxy( $ip ) {
+			$configured = trim( (string) get_site_option( 'mo2f_trusted_proxy_ips', '' ) );
+			if ( '' === $configured ) {
+				return false;
+			}
+			$entries = preg_split( '/[\s,]+/', $configured, -1, PREG_SPLIT_NO_EMPTY );
+			foreach ( $entries as $entry ) {
+				$entry = trim( $entry );
+				if ( '' === $entry ) {
+					continue;
+				}
+				if ( $entry === $ip ) {
+					return true;
+				}
+				if ( false !== strpos( $entry, '/' ) || false !== strpos( $entry, '-' ) ) {
+					if ( MoWpnsHandler::instance()->mo2f_range_string_contains_ip( $entry, $ip ) ) {
+						return true;
+					}
+				}
+			}
+			return false;
 		}
 		/**
 		 * Get single or first IP in the REMOTE_ADDR paramter of the SERVER.
@@ -713,13 +779,11 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 				return;
 			}
 
-			$attempts_key = 'mo2f_attempts_before_redirect_' . $user_id;
-			$attempts     = get_transient( $attempts_key );
-			if ( is_numeric( $attempts ) && $attempts > 1 ) {
-				set_transient( $attempts_key, $attempts - 1 );
+			$remaining = self::mo2f_decrement_login_attempts( $user_id );
+			if ( $remaining > 0 ) {
 				wp_send_json_error( $error_type );
 			} else {
-				delete_transient( $attempts_key );
+				self::mo2f_reset_login_attempts( $user_id );
 				$this->mo2f_set_login_lockout( $user_id );
 				wp_send_json_error(
 					array(
@@ -728,6 +792,76 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 					)
 				);
 			}
+		}
+
+		/**
+		 * Atomically decrements the account's remaining-attempts counter.
+		 *
+		 * Uses a guarded `UPDATE ... WHERE meta_value > 0` against usermeta instead of a
+		 * transient read-then-write, so two concurrent requests can't both read the same
+		 * "remaining attempts" value before either write lands (the prior transient-based
+		 * counter allowed exactly that race). usermeta is used instead of a transient
+		 * because transients can live purely in an external object cache (Redis/Memcached)
+		 * and never touch the options table at all, which would make a direct SQL UPDATE
+		 * against wp_options silently no-op on those sites.
+		 *
+		 * @param int $user_id Id of the account being authenticated.
+		 * @return int Remaining attempts after this call (0 means the budget is exhausted).
+		 */
+		public static function mo2f_decrement_login_attempts( $user_id ) {
+			global $wpdb;
+
+			$count_key  = 'mo2f_login_attempts_remaining';
+			$expiry_key = 'mo2f_login_attempts_expiry';
+			$now        = time();
+			$expiry     = (int) get_user_meta( $user_id, $expiry_key, true );
+
+			if ( $expiry < $now ) {
+				delete_user_meta( $user_id, $count_key );
+				add_user_meta( $user_id, $count_key, MoWpnsConstants::MO2F_LOGIN_MAX_ATTEMPTS, true );
+				update_user_meta( $user_id, $expiry_key, $now + MoWpnsConstants::MO2F_LOGIN_ATTEMPTS_WINDOW );
+			}
+
+			$updated = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- atomic UPDATE needed, see docblock above.
+				$wpdb->prepare(
+					"UPDATE {$wpdb->usermeta} SET meta_value = meta_value - 1 WHERE user_id = %d AND meta_key = %s AND meta_value > 0",
+					$user_id,
+					$count_key
+				)
+			);
+			wp_cache_delete( $user_id, 'user_meta' );
+
+			return $updated ? (int) get_user_meta( $user_id, $count_key, true ) : 0;
+		}
+
+		/**
+		 * Returns the account's current remaining-attempts count for display, without
+		 * consuming an attempt. Seeds the counter on first read so a brand-new login
+		 * shows the full budget instead of an empty value.
+		 *
+		 * @param int $user_id Id of the account being authenticated.
+		 * @return int
+		 */
+		public static function mo2f_get_remaining_login_attempts( $user_id ) {
+			$expiry_key = 'mo2f_login_attempts_expiry';
+			$count_key  = 'mo2f_login_attempts_remaining';
+			$expiry     = (int) get_user_meta( $user_id, $expiry_key, true );
+
+			if ( $expiry < time() ) {
+				return MoWpnsConstants::MO2F_LOGIN_MAX_ATTEMPTS;
+			}
+			return (int) get_user_meta( $user_id, $count_key, true );
+		}
+
+		/**
+		 * Resets an account's login-attempt counter, e.g. after a successful validation.
+		 *
+		 * @param int $user_id Id of the account being authenticated.
+		 * @return void
+		 */
+		public static function mo2f_reset_login_attempts( $user_id ) {
+			delete_user_meta( $user_id, 'mo2f_login_attempts_remaining' );
+			delete_user_meta( $user_id, 'mo2f_login_attempts_expiry' );
 		}
 
 		/**

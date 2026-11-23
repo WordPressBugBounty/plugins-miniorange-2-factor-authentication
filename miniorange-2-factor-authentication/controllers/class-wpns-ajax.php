@@ -7,7 +7,9 @@
 
 use TwoFA\Handler\Twofa\Miniorange_Password_2Factor_Login;
 use TwoFA\Handler\Twofa\Miniorange_Authentication;
+use TwoFA\Handler\Twofa\MO2f_Utility;
 use TwoFA\Helper\MoWpnsConstants;
+use TwoFA\Helper\MoWpnsMessages;
 use TwoFA\Helper\MocURL;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -135,18 +137,40 @@ if ( ! class_exists( 'Mo2f_Wpns_Ajax' ) ) {
 		}
 
 		/**
-		 * Gets username and password from ajax login form.
+		 * Gets username and password from ajax login form. Used by third-party
+		 * ajax-login integrations (e.g. Theme My Login) via tmlajax.min.js/dmajax.min.js.
 		 *
 		 * @return void
 		 */
 		public function mo2f_ajax_login() {
 			if ( ! check_ajax_referer( 'miniorange-2-factor-login-nonce', 'nonce', false ) ) {
 				wp_send_json_error( 'class-wpns-ajax' );
-			} else {
-				$username = isset( $_POST['username'] ) ? sanitize_user( wp_unslash( $_POST['username'] ) ) : '';
-				$password = isset( $_POST['password'] ) ? $_POST['password'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- No need to sanitize password as Strong Passwords contain special symbol.
-				apply_filters( 'authenticate', null, $username, $password ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+				return;
 			}
+			$username    = isset( $_POST['username'] ) ? sanitize_user( wp_unslash( $_POST['username'] ) ) : '';
+			$password    = isset( $_POST['password'] ) ? $_POST['password'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- No need to sanitize password as Strong Passwords contain special symbol.
+			$redirect_to = isset( $_POST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_POST['redirect_to'] ) ) : admin_url();
+
+			// wp_signon() (rather than the previous raw, discarded apply_filters('authenticate', ...)
+			// call) so a successful, no-2FA-needed login actually sets the auth cookie -- the
+			// previous code never responded or logged anyone in at all. When 2FA IS required,
+			// our own authenticate-filter hook renders the challenge and exits before returning
+			// here; the calling JS already swaps that raw HTML into the page.
+			$user = wp_signon(
+				array(
+					'user_login'    => $username,
+					'user_password' => $password,
+					'remember'      => false,
+				),
+				is_ssl()
+			);
+
+			if ( is_wp_error( $user ) ) {
+				wp_send_json_success( MO2f_Utility::mo2f_show_error_on_login( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::INVALID_CREDS ) ) );
+				return;
+			}
+
+			wp_send_json_success( array( 'redirect' => $redirect_to ) );
 		}
 
 		/**

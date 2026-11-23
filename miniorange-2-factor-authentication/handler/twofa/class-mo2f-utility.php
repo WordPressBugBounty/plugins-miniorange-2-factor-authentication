@@ -240,6 +240,79 @@ if ( ! class_exists( 'MO2f_Utility' ) ) {
 		}
 
 		/**
+		 * Returns the key used to encrypt Google Authenticator secrets at rest.
+		 *
+		 * Deliberately not wp_salt()-based: site admins are routinely advised to
+		 * rotate WordPress's salts after any suspected compromise, and doing so
+		 * would make every encrypted secret permanently undecryptable in one
+		 * stroke -- a mass, simultaneous lockout of every Google Authenticator
+		 * user. A dedicated key avoids that failure mode. An optional wp-config.php
+		 * constant lets an advanced site keep the key out of the database.
+		 *
+		 * @return string
+		 */
+		public static function mo2f_get_ga_secret_key() {
+			if ( defined( 'MO2F_GA_ENCRYPTION_KEY' ) && MO2F_GA_ENCRYPTION_KEY ) {
+				return MO2F_GA_ENCRYPTION_KEY;
+			}
+			$key = get_site_option( 'mo2f_ga_secret_encryption_key' );
+			if ( empty( $key ) ) {
+				$key = base64_encode( function_exists( 'random_bytes' ) ? random_bytes( 32 ) : openssl_random_pseudo_bytes( 32 ) ); //phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Not using for obfuscation
+				// add_site_option() only succeeds if the option doesn't already exist, so a
+				// concurrent first use can't generate two different keys for the same site.
+				if ( ! add_site_option( 'mo2f_ga_secret_encryption_key', $key ) ) {
+					$key = get_site_option( 'mo2f_ga_secret_encryption_key' );
+				}
+			}
+			return $key;
+		}
+
+		/**
+		 * Encrypts a Google Authenticator secret for storage. The 'enc:' prefix
+		 * makes an already-encrypted value unambiguously distinguishable from a
+		 * legacy plaintext secret (always a bare Base32 string, never containing
+		 * a colon) read back by mo2f_decrypt_ga_secret().
+		 *
+		 * @param string $secret The plaintext secret.
+		 * @return string
+		 */
+		public static function mo2f_encrypt_ga_secret( $secret ) {
+			if ( empty( $secret ) ) {
+				return $secret;
+			}
+			return 'enc:' . self::encrypt_data( $secret, self::mo2f_get_ga_secret_key() );
+		}
+
+		/**
+		 * Decrypts a stored Google Authenticator secret. A value saved before this
+		 * encryption shipped has no 'enc:' prefix; it's returned as-is so existing
+		 * users aren't locked out, and opportunistically re-saved encrypted so it
+		 * isn't read back in plaintext again -- a transparent, one-time migration
+		 * that happens the next time each user's secret is read (typically their
+		 * very next login).
+		 *
+		 * @param int    $user_id The user the secret belongs to, for the migration write-back.
+		 * @param string $stored_value The raw value read from user meta.
+		 * @return string
+		 */
+		public static function mo2f_decrypt_ga_secret( $user_id, $stored_value ) {
+			if ( empty( $stored_value ) ) {
+				return $stored_value;
+			}
+			if ( 0 === strpos( $stored_value, 'enc:' ) ) {
+				$decrypted = self::decrypt_data( substr( $stored_value, 4 ), self::mo2f_get_ga_secret_key() );
+				if ( '' === $decrypted ) {
+					self::mo2f_debug_file( 'Failed to decrypt Google Authenticator secret for user_id-' . $user_id . ' (corrupted data or lost encryption key).' );
+				}
+				return $decrypted;
+			}
+			if ( $user_id ) {
+				update_user_meta( $user_id, 'mo2f_secret_ga', self::mo2f_encrypt_ga_secret( $stored_value ) );
+			}
+			return $stored_value;
+		}
+
+		/**
 		 * It will unset the session value
 		 *
 		 * @param object $variables Variables to unset.

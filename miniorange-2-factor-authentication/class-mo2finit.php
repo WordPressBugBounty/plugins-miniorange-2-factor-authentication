@@ -16,6 +16,7 @@ use TwoFA\Handler\Mo2f_Advance_Settings_Handler;
 use TwoFA\Handler\Mo2f_All_Inclusive_Premium_Settings;
 use TwoFA\Handler\Mo2f_Basic_Premium_Settings;
 use TwoFA\Handler\Mo2f_Enterprise_Premium_Settings;
+use TwoFA\Handler\Mo2f_Hardening_Handler;
 use TwoFA\Handler\Mo2f_IP_Blocking_Handler;
 use TwoFA\Handler\Mo2f_Logger;
 use TwoFA\Handler\Mo2f_VLS;
@@ -86,6 +87,7 @@ if ( ! class_exists( 'Mo2fInit' ) ) {
 			if ( file_exists( $mo2f_dir_name . 'handler' . DIRECTORY_SEPARATOR . 'class-mo2f-vls.php' ) ) {
 				Mo2f_VLS::instance();
 			}
+			Mo2f_Hardening_Handler::instance();
 			Mo2f_IP_Blocking_Handler::instance();
 			Mo2f_Logger::instance();
 			Mo2f_Whitelabelling::instance();

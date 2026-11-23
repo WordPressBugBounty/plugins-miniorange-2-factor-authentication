@@ -297,7 +297,7 @@ if ( ! class_exists( 'Mo2f_Onprem_Setup' ) ) {
 			$onpremise_secret = $gauth_obj->mo2f_create_secret();
 			$issuer           = get_site_option( 'mo2f_google_appname', DEFAULT_GOOGLE_APPNAME );
 			$url              = $gauth_obj->mo2f_geturl( $onpremise_secret, $issuer, $email );
-			update_user_meta( $user->ID, 'mo2f_secret_ga', $onpremise_secret );
+			update_user_meta( $user->ID, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $onpremise_secret ) );
 			update_user_meta( $user->ID, 'mo2f_ga_qrCode', $url );
 		}
 		/**
@@ -531,7 +531,7 @@ if ( ! class_exists( 'Mo2f_Onprem_Setup' ) ) {
 			$mo2f_google_auth              = array();
 			$mo2f_google_auth['ga_qrCode'] = $url;
 			$mo2f_google_auth['ga_secret'] = $onpremise_secret;
-			update_user_meta( $current_user->ID, 'mo2f_secret_ga', $onpremise_secret );
+			update_user_meta( $current_user->ID, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $onpremise_secret ) );
 			update_user_meta( $current_user->ID, 'mo2f_ga_qrCode', $url );
 		}
 

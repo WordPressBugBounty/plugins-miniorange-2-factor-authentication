@@ -2,7 +2,7 @@
 /**
  * Description: Shows remember IP settings UI.
  *
- * @package miniorange-2-factor-authentication/views/advancedsettings
+ * @package miniorange-2-factor-authentication/views/networksecurity
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

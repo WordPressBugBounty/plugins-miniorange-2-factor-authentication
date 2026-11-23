@@ -66,13 +66,13 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 			if ( ! MO2F_IS_ONPREM ) {
 				$mo2f_onprem_cloud_obj->mo2f_set_google_authenticator( $user, $this->mo2f_current_method, $gauth_name, $session_id );
 			}
-			$ga_secret = get_user_meta( $user->ID, 'mo2f_secret_ga', true );
+			$ga_secret = MO2f_Utility::mo2f_decrypt_ga_secret( $user->ID, get_user_meta( $user->ID, 'mo2f_secret_ga', true ) );
 			$data      = get_user_meta( $user->ID, 'mo2f_ga_qrCode', true );
 			global $mo2fdb_queries;
 			if ( MO2F_IS_ONPREM ) {
 				if ( ! $ga_secret ) {
 					$ga_secret = $this->mo2f_create_secret();
-					update_user_meta( $user->ID, 'mo2f_secret_ga', $ga_secret );
+					update_user_meta( $user->ID, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $ga_secret ) );
 				}
 				$email          = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $user->ID );
 				$email          = ( empty( $email ) ) ? $user->user_email : $email;
@@ -84,7 +84,7 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 			} else {
 				if ( ! $ga_secret || empty( $data ) ) {
 					$mo2f_onprem_cloud_obj->mo2f_set_google_authenticator( $user, $this->mo2f_current_method, $gauth_name, $session_id );
-					$ga_secret = get_user_meta( $user->ID, 'mo2f_secret_ga', true );
+					$ga_secret = MO2f_Utility::mo2f_decrypt_ga_secret( $user->ID, get_user_meta( $user->ID, 'mo2f_secret_ga', true ) );
 					$data      = get_user_meta( $user->ID, 'mo2f_ga_qrCode', true );
 				}
 				if ( $ga_secret ) {
@@ -102,7 +102,7 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 				$email = ( empty( $email ) ) ? $user->user_email : $email;
 				if ( ! $ga_secret ) {
 					$ga_secret = $this->mo2f_create_secret();
-					update_user_meta( $user->ID, 'mo2f_secret_ga', $ga_secret );
+					update_user_meta( $user->ID, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $ga_secret ) );
 				}
 				$data = $this->mo2f_geturl( $ga_secret, $gauth_name, $email );
 				update_user_meta( $user->ID, 'mo2f_ga_qrCode', $data );
@@ -332,10 +332,10 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 			$current_wp_user = wp_get_current_user();
 			if ( $current_wp_user->ID ) {
 				// Authenticated dashboard setup — a caller-supplied secret is acceptable here.
-				$ga_secret = isset( $post['ga_secret'] ) ? sanitize_text_field( wp_unslash( $post['ga_secret'] ) ) : get_user_meta( $user->ID, 'mo2f_secret_ga', true );
+				$ga_secret = isset( $post['ga_secret'] ) ? sanitize_text_field( wp_unslash( $post['ga_secret'] ) ) : MO2f_Utility::mo2f_decrypt_ga_secret( $user->ID, get_user_meta( $user->ID, 'mo2f_secret_ga', true ) );
 			} else {
 				// Unauthenticated login flow — always load from DB; never trust POST-supplied secret.
-				$ga_secret = get_user_meta( $user->ID, 'mo2f_secret_ga', true );
+				$ga_secret = MO2f_Utility::mo2f_decrypt_ga_secret( $user->ID, get_user_meta( $user->ID, 'mo2f_secret_ga', true ) );
 			}
 			if ( MO2f_Utility::mo2f_check_number_length( $otp_token ) ) {
 				$email = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $user->ID );
@@ -386,7 +386,7 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_process_inline_ga_validate( $google_response, $user_details, $email, $ga_secret, $session_id ) {
-			if ( json_last_error() === JSON_ERROR_NONE ) {
+			if ( json_last_error() === JSON_ERROR_NONE && is_array( $google_response ) ) {
 				if ( MoWpnsConstants::SUCCESS_RESPONSE === $google_response['status'] ) {
 					$user_id = isset( $user_details['user_id'] ) ? $user_details['user_id'] : null;
 					$user    = get_user_by( 'id', $user_id );
@@ -427,7 +427,7 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_process_update_details_response( $response, $user_details, $ga_secret, $session_id ) {
-			if ( json_last_error() === JSON_ERROR_NONE ) {
+			if ( json_last_error() === JSON_ERROR_NONE && is_array( $response ) ) {
 				if ( MoWpnsConstants::SUCCESS_RESPONSE === $response['status'] ) {
 					$user_id = isset( $user_details['user_id'] ) ? $user_details['user_id'] : null;
 					$user    = get_user_by( 'id', $user_id );
@@ -535,7 +535,7 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 			}
 			$email     = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $user_id );
 			$email     = ( empty( $email ) ) ? $user->user_email : $email;
-			$ga_secret = get_user_meta( $user->ID, 'mo2f_secret_ga', true );
+			$ga_secret = MO2f_Utility::mo2f_decrypt_ga_secret( $user->ID, get_user_meta( $user->ID, 'mo2f_secret_ga', true ) );
 			if ( ! MO2F_IS_ONPREM ) {
 				if ( ! $ga_secret ) {
 					$mo2f_mo_wpns_utility->mo2f_handle_attempt_validation( 'INVALID_OTP', $user_id );

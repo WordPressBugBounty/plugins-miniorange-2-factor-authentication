@@ -188,6 +188,22 @@ if ( current_user_can( 'manage_options' ) ) {
 			</div>
 		</div>
 		<div class="justify-start mo2f-sub-panel <?php echo $mo2f_enable_grace_period ? 'flex' : 'hidden'; ?>" id="mo2f_enable_graceperiod_save"><div><button id="mo2f_enable_graceperiod_save_button" class="mo2f-save-settings-button"><?php esc_html_e( 'Save Settings', 'miniorange-2-factor-authentication' ); ?></button></div></div>
+
+		<div class="mo2f-setting-row mo2f-basic-plan">
+			<div class="mo2f-setting-main">
+				<span class="mo2f-setting-title">
+					<?php esc_html_e( 'Enforce 2FA by Email Domain', 'miniorange-2-factor-authentication' ); ?>
+					<?php echo Mo2f_Common_Helper::mo2f_check_plan( 'basic', MoWpnsConstants::MO2F_PREMIUM_3PLAN_NAME ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Only a SVG, doesn't require escaping. ?>
+				</span>
+			</div>
+			<div class="mo2f-setting-control">
+				<label class="mo2f_checkbox_container">
+					<input type="checkbox" id="mo2f_enable_domain_enforcement" />
+					<span class="mo2f-settings-checkmark"></span>
+				</label>
+				<p class="mo2f-setting-desc"><?php esc_html_e( 'Require 2FA for every user whose email address matches a domain you choose (e.g. all @yourcompany.com accounts), regardless of their WordPress role.', 'miniorange-2-factor-authentication' ); ?></p>
+			</div>
+		</div>
 	</div>
 	<script>
 		jQuery("#mo_2fa_two_fa").addClass("side-nav-active");

@@ -43,6 +43,19 @@ if ( ! class_exists( 'Handle_Migration' ) ) {
 				$this->mo2f_handle_backup_code_enable();
 				$this->mo2f_handle_session_management_migration();
 			}
+			// Outside the gate above on purpose -- that flag is already set for existing sites.
+			$this->mo2f_handle_network_security_toggle_migration();
+		}
+
+		/**
+		 * Seeds the Network Security toggle for sites upgrading from an older version.
+		 *
+		 * @return void
+		 */
+		public function mo2f_handle_network_security_toggle_migration() {
+			if ( false === get_site_option( 'mo_wpns_2fa_with_network_security', false ) ) {
+				add_site_option( 'mo_wpns_2fa_with_network_security', 1 );
+			}
 		}
 
 		/**

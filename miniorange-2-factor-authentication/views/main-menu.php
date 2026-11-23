@@ -53,6 +53,9 @@ if ( isset( $mo2f_tab_details->tab_details ) ) {
 				case 'IP Blocking':
 					$mo2f_dashicon = 'shield';
 					break;
+				case 'Network Security':
+					$mo2f_dashicon = 'shield-alt';
+					break;
 				case 'White Labelling':
 					$mo2f_dashicon = 'admin-appearance';
 					break;

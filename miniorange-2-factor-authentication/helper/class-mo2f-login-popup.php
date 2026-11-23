@@ -39,10 +39,7 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		 */
 		public function mo2f_twofa_login_prompt_skeleton_values( $login_message, $login_status, $kba_question1, $kba_question2, $user_id, $validation_flow, $login_title = '', $session_id_encrypt = '' ) {
 			$prompt_title = $this->mo2f_login_prompt_title( $login_title, $login_status );
-			if ( $user_id && ! get_transient( 'mo2f_attempts_before_redirect_' . $user_id ) ) {
-				set_transient( 'mo2f_attempts_before_redirect_' . $user_id, 3 );
-			}
-			$attempts            = $user_id ? get_transient( 'mo2f_attempts_before_redirect_' . $user_id ) : 3;
+			$attempts     = $user_id ? MoWpnsUtility::mo2f_get_remaining_login_attempts( $user_id ) : MoWpnsConstants::MO2F_LOGIN_MAX_ATTEMPTS;
 			$backup_methods      = (array) get_site_option( 'mo2f_enabled_backup_methods' );
 			$custom_logo_enabled = get_site_option( 'mo2f_custom_logo', 'miniOrange2.png' );
 			$skeleton_blocks     = $this->mo2f_skeleton_block( $prompt_title, $login_message, $login_status, $kba_question1, $kba_question2, $user_id, $validation_flow, $attempts, $custom_logo_enabled, $backup_methods );
@@ -128,18 +125,18 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		public function mo2f_login_prompt_title( $login_title, $login_status ) {
 			$prompt_title = array(
 				MoWpnsConstants::MO_2_FACTOR_RECONFIGURATION_LINK_SENT => $login_title,
-				MoWpnsConstants::MO_2_FACTOR_CHALLENGE_KBA_AUTHENTICATION => 'Validate Security Questions',
-				MoWpnsConstants::MO2F_ERROR_MESSAGE_PROMPT => 'Something Went Wrong!',
-				MoWpnsConstants::MO_2_FACTOR_USE_BACKUP_CODES => 'Validate Backup Code',
-				MoWpnsConstants::MO2F_USER_BLOCKED_PROMPT  => 'Access Denied!',
-				MoWpnsConstants::MO2F_RBA_GET_USER_CONSENT => 'Remember Device',
-				MoWpnsConstants::MO_2_FACTOR_CHALLENGE_OOB_EMAIL => 'Verify Link',
-				MoWpnsConstants::MO2F_REMEMBER_IP_GET_USER_CONSENT => 'Remember IP',
-				MoWpnsConstants::MO_2_FACTOR_SHOW_CONFIRMATION_BLOCK => 'Confirmation Popup',
-				MoWpnsConstants::MO_2_FACTOR_CHALLENGE_PASSKEY_AUTHENTICATION => 'Sign in with a Passkey',
+				MoWpnsConstants::MO_2_FACTOR_CHALLENGE_KBA_AUTHENTICATION => __( 'Validate Security Questions', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO2F_ERROR_MESSAGE_PROMPT => __( 'Something Went Wrong!', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO_2_FACTOR_USE_BACKUP_CODES => __( 'Validate Backup Code', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO2F_USER_BLOCKED_PROMPT  => __( 'Access Denied!', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO2F_RBA_GET_USER_CONSENT => __( 'Remember Device', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO_2_FACTOR_CHALLENGE_OOB_EMAIL => __( 'Verify Link', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO2F_REMEMBER_IP_GET_USER_CONSENT => __( 'Remember IP', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO_2_FACTOR_SHOW_CONFIRMATION_BLOCK => __( 'Confirmation Popup', 'miniorange-2-factor-authentication' ),
+				MoWpnsConstants::MO_2_FACTOR_CHALLENGE_PASSKEY_AUTHENTICATION => __( 'Sign in with a Passkey', 'miniorange-2-factor-authentication' ),
 
 			);
-			return $prompt_title[ $login_status ] ?? 'Validate OTP';
+			return $prompt_title[ $login_status ] ?? __( 'Validate OTP', 'miniorange-2-factor-authentication' );
 		}
 
 		/**
@@ -160,9 +157,9 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		public function mo2f_skeleton_block( $prompt_title, $login_message, $login_status, $kba_question1, $kba_question2, $user_id, $validation_flow, $attempts, $custom_logo_enabled, $backup_methods ) {
 			$common_helper   = new Mo2f_Common_Helper();
 			$skeleton_blocks = array(
-				'login_prompt_title'     => esc_html__( $prompt_title, 'miniorange-2-factor-authentication' ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText -- This is a string literal.
+				'login_prompt_title'     => esc_html( $prompt_title ), // Already translated by mo2f_login_prompt_title() -- re-running it through esc_html__() here would look it up as if it were still the untranslated English key.
 				'login_prompt_message'   => $login_message . '<br>',
-				'attempt_left'           => 'test_2fa' === $validation_flow ? '' : '<br><span class="mo2f_middle_text"><b>Attempts left</b>:&nbsp;</span><span class="mo2f_middle_text" id="mo2f_attempt_span">' . esc_html( $attempts ) . '</span><br><br>',
+				'attempt_left'           => 'test_2fa' === $validation_flow ? '' : '<br><span class="mo2f_middle_text"><b>' . esc_html__( 'Attempts left', 'miniorange-2-factor-authentication' ) . '</b>:&nbsp;</span><span class="mo2f_middle_text" id="mo2f_attempt_span">' . esc_html( $attempts ) . '</span><br><br>',
 				'enter_otp_sms'          => '<br><div class="mo2fa_text-align-center mo2f-otp-catchy-box">
 													<input type="text" name="mo2fa_softtoken"
 													placeholder="' . esc_attr__( 'Enter code', 'miniorange-2-factor-authentication' ) . '"
@@ -187,20 +184,21 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
                                             <br><input class="mo2f_otp_token mo2f_kba_input_fields" type="password" name="mo2f_answer_1" id="mo2f_answer_1" placeholder="' . esc_attr__( 'Enter Answer 1', 'miniorange-2-factor-authentication' ) . '"
                                                 required="true" autofocus="true"
                                                 pattern="(?=\S)[A-Za-z0-9_@.$#&amp;+\-\s]{1,100}"
-                                                title="Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed."
+                                                title="' . esc_attr__( 'Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed.', 'miniorange-2-factor-authentication' ) . '"
                                                 autocomplete="off"><br> <br>' . esc_html( $kba_question2 ) . '<br>
                                             <br><input class="mo2f_otp_token mo2f_kba_input_fields" type="password" name="mo2f_answer_2" id="mo2f_answer_2" placeholder="' . esc_attr__( 'Enter Answer 2', 'miniorange-2-factor-authentication' ) . '"
                                                 required="true" pattern="(?=\S)[A-Za-z0-9_@.$#&amp;+\-\s]{1,100}"
-                                                title="Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed."
+                                                title="' . esc_attr__( 'Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed.', 'miniorange-2-factor-authentication' ) . '"
                                                 autocomplete="off">
                                     </p>',
 				'resend_otp'             => '<span style="color:#1F618D;"></span><span><a href="#resend" style="color:#a7a7a8 ;text-decoration:none;">' . esc_html__( 'Resend OTP', 'miniorange-2-factor-authentication' ) . '</a></span>&nbsp;<br><br>',
 				'validate_button_catchy' => '<input type="button" name="mo2f_catchy_validate" id="mo2f_catchy_validate" class="mo2f-save-settings-button mo2f_width_30" value="' . esc_attr__( 'Validate', 'miniorange-2-factor-authentication' ) . '"/><input type="button" name="mo2f-save-settings-button" id="mo2f_validate" class="hidden" />',
 				'validate_button'        => ' <input type="button" name="mo2f-save-settings-button" id="mo2f_validate" class="mo2f-save-settings-button mo2f_width_30" value="' . esc_attr__( 'Validate', 'miniorange-2-factor-authentication' ) . '"/>',
-				'passkey_validate_button' => '<input type="button" name="mo2f_passkey_authenticate_btn" id="mo2f_passkey_authenticate_btn" class="mo2f-save-settings-button" style="width:90%;white-space:nowrap;" value="' . esc_attr__( 'Authenticate with Passkey', 'miniorange-2-factor-authentication' ) . '"/><input type="hidden" name="mo2fa_softtoken" id="mo2fa_softtoken" /><input type="button" name="mo2f-save-settings-button" id="mo2f_validate" class="hidden" />',
+				'passkey_validate_button' => '<input type="button" name="mo2f_passkey_authenticate_btn" id="mo2f_passkey_authenticate_btn" class="mo2f-save-settings-button" style="width:90%;white-space:nowrap;" value="' . esc_attr__( 'Authenticate with Passkey', 'miniorange-2-factor-authentication' ) . '"/><input type="hidden" name="mo2fa_softtoken" id="mo2fa_softtoken" /><input type="button" name="mo2f-save-settings-button" id="mo2f_validate" class="hidden" />'
+											. '<p style="margin-top:8px;font-size:12px;color:#757575;">' . esc_html__( "Using a phone via QR code? If your phone shows an error right after you approve the request, it may still have worked -- check this screen before retrying.", 'miniorange-2-factor-authentication' ) . '</p>',
 				'backtologin'            => MoWpnsConstants::MO2F_USER_BLOCKED_PROMPT === $login_status ? 'mo2f_login_form' : 'mo2f_inline_form',
 				'email_loader'           => '	<div id="showPushImage"><br>
-				<div class="mo2fa_text-align-center">We are waiting for your approval...</div>
+				<div class="mo2fa_text-align-center">' . esc_html__( 'We are waiting for your approval...', 'miniorange-2-factor-authentication' ) . '</div>
 				                                <div class="mo2fa_text-align-center">
 					                               <img src="' . esc_url( plugins_url( 'includes/images/email-loader.gif', __DIR__ ) ) . '"/>
 											</div>

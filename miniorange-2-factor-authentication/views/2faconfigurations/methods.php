@@ -91,22 +91,45 @@ if ( current_user_can( 'manage_options' ) ) {
 					?>
 				</div>
 				<?php
+				// The locked role-based-selection upsell belongs with the other premium
+				// content it unlocks, not floating below the whole method list where a
+				// free user sees it as a third, disconnected locked feature.
+				if ( $mo2f_group_is_premium ) :
+					?>
+					<div class="mo2f-setting-row mo2f-basic-plan">
+						<div class="mo2f-setting-main">
+							<span class="mo2f-setting-title">
+								<?php esc_html_e( 'Role-based Method Selection', 'miniorange-2-factor-authentication' ); ?>
+								<?php echo Mo2f_Common_Helper::mo2f_check_plan( 'basic', MoWpnsConstants::MO2F_PREMIUM_3PLAN_NAME ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Only a SVG, doesn't require escaping. ?>
+							</span>
+						</div>
+						<div class="mo2f-setting-control">
+							<p class="mo2f-setting-desc">
+								<?php esc_html_e( 'Pick specific methods, or assign different methods to each user role -- e.g. require Passkey for Administrators and allow OTP for Subscribers.', 'miniorange-2-factor-authentication' ); ?>
+							</p>
+						</div>
+					</div>
+					<div class="mo2f-setting-row mo2f-basic-plan">
+						<div class="mo2f-setting-main">
+							<span class="mo2f-setting-title">
+								<?php esc_html_e( 'Multi-Factor Authentication (3FA / 4FA)', 'miniorange-2-factor-authentication' ); ?>
+								<?php echo Mo2f_Common_Helper::mo2f_check_plan( 'basic', MoWpnsConstants::MO2F_PREMIUM_3PLAN_NAME ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Only a SVG, doesn't require escaping. ?>
+							</span>
+						</div>
+						<div class="mo2f-setting-control">
+							<label class="mo2f_checkbox_container">
+								<input type="checkbox" id="mo2f_enable_multi_factor_stacking" />
+								<span class="mo2f-settings-checkmark"></span>
+							</label>
+							<p class="mo2f-setting-desc">
+								<?php esc_html_e( "Go beyond a single second factor: require users to pass two or more methods in sequence to log in, with a different number of required factors per role -- e.g. Administrators need Passkey + OTP + Security Question, while Editors only need two.", 'miniorange-2-factor-authentication' ); ?>
+							</p>
+						</div>
+					</div>
+					<?php
+				endif;
 			}
 			?>
-		</div>
-
-		<div class="mo2f-setting-row mo2f-basic-plan">
-			<div class="mo2f-setting-main">
-				<span class="mo2f-setting-title">
-					<?php esc_html_e( 'Role-based Method Selection', 'miniorange-2-factor-authentication' ); ?>
-					<?php echo Mo2f_Common_Helper::mo2f_check_plan( 'basic', MoWpnsConstants::MO2F_PREMIUM_3PLAN_NAME ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Only a SVG, doesn't require escaping. ?>
-				</span>
-			</div>
-			<div class="mo2f-setting-control">
-				<p class="mo2f-setting-desc">
-					<?php esc_html_e( 'Pick specific methods, or assign different methods to each user role -- e.g. require Passkey for Administrators and allow OTP for Subscribers.', 'miniorange-2-factor-authentication' ); ?>
-				</p>
-			</div>
 		</div>
 	</div>
 	<script>

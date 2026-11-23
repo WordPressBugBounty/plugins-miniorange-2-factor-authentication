@@ -2,7 +2,7 @@
 /**
  * Description: Shows login-hardening settings (XML-RPC, CAPTCHA) on frontend.
  *
- * @package miniorange-2-factor-authentication/views/2faconfigurations/advancedfeatures
+ * @package miniorange-2-factor-authentication/views/networksecurity
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -54,11 +54,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 <div class="mo2f-advfeature-group">
 <div class="mo2f-setting-row">
 	<div class="mo2f-setting-main">
-		<span class="mo2f-setting-title"><?php esc_html_e( 'Automatically Block IPs After Repeated Failed Logins', 'miniorange-2-factor-authentication' ); ?></span>
+		<span class="mo2f-setting-title"><?php esc_html_e( 'Limit Login Attempts (Automatic IP Lockout)', 'miniorange-2-factor-authentication' ); ?></span>
 	</div>
 	<div class="mo2f-setting-control">
 		<label class="mo2f_checkbox_container"><input type="checkbox" id="mo2f_enable_auto_lockout" onclick="mo2f_showSettings(this)" <?php checked( $mo2f_lockout_settings['enabled'] ); ?>/><span class="mo2f-settings-checkmark"></span></label>
-		<p class="mo2f-setting-desc"><?php esc_html_e( "Blocks an IP address after too many failed login attempts in a short time. Whitelisted IPs are never counted or blocked -- if you don't want to risk locking yourself out, add your own IP to the whitelist first.", 'miniorange-2-factor-authentication' ); ?></p>
+		<p class="mo2f-setting-desc"><?php esc_html_e( "Limits login attempts by blocking an IP address after too many failed logins in a short time. Whitelisted IPs are never counted or blocked -- if you don't want to risk locking yourself out, add your own IP to the whitelist first.", 'miniorange-2-factor-authentication' ); ?></p>
 	</div>
 </div>
 <div class="mo2f-sub-settings-div mo2f-sub-panel <?php echo esc_attr( $mo2f_lockout_settings['enabled'] ? 'flex' : 'hidden' ); ?>" id="mo2f_enable_auto_lockout_settings">

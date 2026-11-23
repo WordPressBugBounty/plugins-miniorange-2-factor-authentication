@@ -240,7 +240,7 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 						'status'  => 'ERROR',
 						'message' => 'The One time passcode has been expired. Please resend the code.',
 					);
-				} elseif ( strtolower( (string) ( $transaction_id . $otp_token ) ) === strtolower( (string) $valid_token ) ) {
+				} elseif ( hash_equals( strtolower( (string) $valid_token ), strtolower( (string) ( $transaction_id . $otp_token ) ) ) ) {
 					$arr = array(
 						'status'  => 'SUCCESS',
 						'message' => 'Successfully validated.',

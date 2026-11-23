@@ -282,10 +282,15 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		 */
 		public function mo2f_is_validation_error( $user_details ) {
 			if ( empty( $user_details ) || 'MFA_COMPLETED' !== $user_details['login_status'] ) {
+				MO2f_Utility::mo2f_debug_file(
+					'mo2f_is_validation_error - REJECTED. user_details_empty=' . ( empty( $user_details ) ? '1' : '0' )
+					. ' login_status=' . ( empty( $user_details ) ? '(n/a)' : ( isset( $user_details['login_status'] ) ? $user_details['login_status'] : '(unset)' ) )
+				);
 				$error = new WP_Error();
 				$error->add( 'invalid_request', '<strong>' . __( 'ERROR', 'miniorange-2-factor-authentication' ) . '</strong>: ' . __( 'Invalid Request. Please try again after some time.', 'miniorange-2-factor-authentication' ) );
 				return $error;
 			}
+			MO2f_Utility::mo2f_debug_file( 'mo2f_is_validation_error - OK, login_status=MFA_COMPLETED, user_id=' . ( isset( $user_details['user_id'] ) ? $user_details['user_id'] : '(unset)' ) );
 			return false;
 		}
 
@@ -503,7 +508,7 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 				set_transient( $session_id . 'mo2f_user_transaction_details', $user_details, 300 );
 			}
 			if ( is_array( $user_details ) && ! empty( $user_details['user_id'] ) ) {
-				delete_transient( 'mo2f_attempts_before_redirect_' . $user_details['user_id'] );
+				MoWpnsUtility::mo2f_reset_login_attempts( $user_details['user_id'] );
 			}
 		}
 
@@ -2616,7 +2621,13 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 				$redirect_url = isset( $redirect_to ) && ! empty( $redirect_to ) ? $redirect_to : home_url();
 			}
 			$redirect_url = wp_validate_redirect( $redirect_url, home_url() );
-			if ( MO2f_Utility::get_index_value( 'GLOBALS', 'mo2f_is_ajax_request' ) ) {
+			$is_ajax_flag  = MO2f_Utility::get_index_value( 'GLOBALS', 'mo2f_is_ajax_request' );
+			MO2f_Utility::mo2f_debug_file(
+				'mo2f_redirect_user_to - User_Id-' . $user->ID . ' redirect_url=' . $redirect_url
+				. ' mo2f_is_ajax_request=' . ( $is_ajax_flag ? '1' : '0' )
+				. ' taking_branch=' . ( $is_ajax_flag ? 'wp_send_json_success(JSON)' : 'wp_safe_redirect(real HTTP redirect)' )
+			);
+			if ( $is_ajax_flag ) {
 				$redirect = array(
 					'redirect' => wp_validate_redirect( $redirect_url, home_url() ),
 				);

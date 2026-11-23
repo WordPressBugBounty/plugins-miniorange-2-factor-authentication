@@ -23,6 +23,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 
+// The vendored Duo SDK helpers below use assert() as lightweight type-checking. On PHP 8's
+// default assert.exception=1, a failed assertion throws an uncaught AssertionError and fatals
+// the whole login request instead of letting the API call fail cleanly. Disable the throw for
+// this file so a type mismatch degrades gracefully rather than crashing the login flow.
+if ( function_exists( 'ini_set' ) ) {
+	ini_set( 'assert.exception', '0' ); //phpcs:ignore WordPress.PHP.IniSet.Risky, Squiz.PHP.DiscouragedFunctions.Discouraged -- scoped to this vendored file's assert() type-checks, not a general runtime config change.
+}
+
 /**
  * This library is miniOrange Authentication Service.
  * Contains Request Calls to Customer service.

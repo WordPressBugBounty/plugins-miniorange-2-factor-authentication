@@ -282,6 +282,7 @@ if ( ! class_exists( 'Mo2f_PASSKEY_Handler' ) ) {
 			}
 			$html .= '<button type="button" id="mo2f_passkey_add_btn" class="mo2f-save-settings-button" style="margin-top:8px;" onclick="mo2fPasskeyStartRegistration()">'
 				. esc_html__( 'Add a Passkey', 'miniorange-2-factor-authentication' ) . '</button>';
+			$html .= '<p style="margin-top:8px;font-size:12px;color:#757575;">' . esc_html__( "Using a phone via QR code? If your phone shows an error right after you approve the request, it may still have worked -- check this screen (or try signing in) before retrying.", 'miniorange-2-factor-authentication' ) . '</p>';
 			return $html;
 		}
 

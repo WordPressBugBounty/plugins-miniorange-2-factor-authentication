@@ -90,9 +90,16 @@ if ( ! class_exists( 'Miniorange_Authentication' ) ) {
 				add_filter( 'mo2f_gauth_service', array( $this->mo2f_onprem_cloud_obj, 'mo2f_google_auth_service' ), 10, 1 );
 
 				if ( get_site_option( 'mo_2factor_admin_registration_status' ) === 'MO_2_FACTOR_CUSTOMER_REGISTERED_SUCCESS' || MO2F_IS_ONPREM ) {
-					remove_filter( 'authenticate', 'wp_authenticate_username_password', 20 );
 					$main_handler_login = new Mo2f_Main_Handler();
-					add_filter( 'authenticate', array( $main_handler_login, 'mo2f_check_username_password' ), 99999, 4 );
+					// Priority 40 -- after WordPress's own password check (20) and this
+					// plugin's own magic-link-mandatory guard (30, see the constructor of
+					// Mo2f_Main_Handler), so any earlier-priority plugin's authenticate
+					// filter (Wordfence, a custom brute-force limiter, etc.) sees a real,
+					// already-validated $user/$WP_Error instead of null. Previously the
+					// native password filter was removed and re-implemented here at
+					// priority 99999, which meant everything else in the authenticate
+					// chain ran before the password was ever actually checked.
+					add_filter( 'authenticate', array( $main_handler_login, 'mo2f_check_username_password' ), 40, 4 );
 					add_action(
 						'login_form',
 						array(
