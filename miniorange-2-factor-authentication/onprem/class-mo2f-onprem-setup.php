@@ -283,24 +283,6 @@ if ( ! class_exists( 'Mo2f_Onprem_Setup' ) ) {
 		}
 
 		/**
-		 * Google Authenticator setup
-		 *
-		 * @param object $user user object.
-		 * @param string $session_id session id.
-		 * @return void
-		 */
-		public function mo2f_gauth_setup( $user, $session_id ) {
-			global $mo2fdb_queries;
-			include_once dirname( __DIR__ ) . DIRECTORY_SEPARATOR . 'handler' . DIRECTORY_SEPARATOR . 'twofa' . DIRECTORY_SEPARATOR . 'class-google-auth-onpremise.php';
-			$gauth_obj        = new Google_auth_onpremise();
-			$email            = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $user->ID );
-			$onpremise_secret = $gauth_obj->mo2f_create_secret();
-			$issuer           = get_site_option( 'mo2f_google_appname', DEFAULT_GOOGLE_APPNAME );
-			$url              = $gauth_obj->mo2f_geturl( $onpremise_secret, $issuer, $email );
-			update_user_meta( $user->ID, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $onpremise_secret ) );
-			update_user_meta( $user->ID, 'mo2f_ga_qrCode', $url );
-		}
-		/**
 		 * Sends email verification link to the users email.
 		 *
 		 * @param string $user_email user email.
@@ -532,7 +514,6 @@ if ( ! class_exists( 'Mo2f_Onprem_Setup' ) ) {
 			$mo2f_google_auth['ga_qrCode'] = $url;
 			$mo2f_google_auth['ga_secret'] = $onpremise_secret;
 			update_user_meta( $current_user->ID, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $onpremise_secret ) );
-			update_user_meta( $current_user->ID, 'mo2f_ga_qrCode', $url );
 		}
 
 		/**

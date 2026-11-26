@@ -2003,22 +2003,19 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		}
 
 		/**
-		 * Get the login script.
+		 * Returns the JS for the 2FA lockout countdown (mo2f_start_lockout_countdown).
 		 *
-		 * @param string $twofa_method Twofa method.
 		 * @return string
 		 */
-		public function mo2f_get_login_script( $twofa_method ) {
-			$common_helper = new Mo2f_Common_Helper();
-			$script        = '<script>
-			var twofa_method = "' . esc_js( $twofa_method ) . '";
-			var attemptleft = 3;
+		public function mo2f_get_lockout_countdown_js() {
+			return '
 			var mo2fLockoutInterval = null;
 			function mo2f_start_lockout_countdown(seconds) {
 				if (mo2fLockoutInterval) { clearInterval(mo2fLockoutInterval); mo2fLockoutInterval = null; }
 				var remaining = Math.max(0, parseInt(seconds, 10) || 0);
 				jQuery("#mo2f_validate, #mo2f_catchy_validate").prop("disabled", true);
-				jQuery("#mo2fa_softtoken, .mo2f-otp-catchy, #mo2f_answer_1, #mo2f_answer_2").val("").prop("disabled", true);
+				jQuery("#mo2fa_softtoken, .mo2f-otp-catchy, #mo2f_answer_1, #mo2f_answer_2, #mo2f_backup_code").val("").prop("disabled", true);
+				jQuery("a[href=\"#mo2f_backup_option\"]").each(function() { this.style.setProperty("display", "none", "important"); });
 				var attemptSpan = document.getElementById("mo2f_attempt_span");
 				if (attemptSpan) { attemptSpan.textContent = "0"; }
 				mo2f_show_message("' . esc_js( __( 'Too many incorrect attempts. Please wait', 'miniorange-2-factor-authentication' ) ) . ' <span id=\"mo2f_lockout_timer\"></span> ' . esc_js( __( 'before trying again.', 'miniorange-2-factor-authentication' ) ) . '");
@@ -2035,13 +2032,29 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 					if (remaining <= 0) {
 						clearInterval(mo2fLockoutInterval);
 						jQuery("#mo2f_validate, #mo2f_catchy_validate").prop("disabled", false);
-						jQuery("#mo2fa_softtoken, .mo2f-otp-catchy, #mo2f_answer_1, #mo2f_answer_2").prop("disabled", false);
+						jQuery("#mo2fa_softtoken, .mo2f-otp-catchy, #mo2f_answer_1, #mo2f_answer_2, #mo2f_backup_code").prop("disabled", false);
+						jQuery("a[href=\"#mo2f_backup_option\"]").each(function() { this.style.removeProperty("display"); });
 						mo2f_show_message("' . esc_js( __( 'You can try again now. Please enter the OTP.', 'miniorange-2-factor-authentication' ) ) . '");
 					} else {
 						render();
 					}
 				}, 1000);
 			}
+			';
+		}
+
+		/**
+		 * Get the login script.
+		 *
+		 * @param string $twofa_method Twofa method.
+		 * @return string
+		 */
+		public function mo2f_get_login_script( $twofa_method ) {
+			$common_helper = new Mo2f_Common_Helper();
+			$script        = '<script>
+			var twofa_method = "' . esc_js( $twofa_method ) . '";
+			var attemptleft = 3;
+			' . $this->mo2f_get_lockout_countdown_js() . '
 			jQuery("#mo2f_validate").click(function() {
 				' . $common_helper->mo2f_show_loader() . '
 				var nonce = "' . wp_create_nonce( 'mo-two-factor-ajax-nonce' ) . '";
@@ -2103,11 +2116,26 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		}
 
 		/**
+		 * Returns the HTML5 doctype once per request for the standalone 2FA pages, so they render in standards mode.
+		 *
+		 * @return string
+		 */
+		public static function mo2f_doctype() {
+			static $printed = false;
+			if ( $printed || is_admin() ) {
+				return '';
+			}
+			$printed = true;
+			return "<!DOCTYPE html>\n";
+		}
+
+		/**
 		 * This function used to include css and js files.
 		 *
 		 * @return void
 		 */
 		public function mo2f_echo_js_css_files() {
+			echo self::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype.
 
 			if ( is_user_logged_in() && ! get_site_transient( 'mo2f_page_protection_flow_1' . wp_get_current_user()->ID ) ) {
 				wp_register_style( 'mo2f_style_settings', plugins_url( 'includes/css/twofa_style_settings.min.css', __DIR__ ), array(), MO2F_VERSION );
@@ -2224,16 +2252,20 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 
 			$html .= '<h4 class="mo2f-section-heading">' . esc_html__( '2. Scan the QR code from the Authenticator App.', 'miniorange-2-factor-authentication' ) . '</h4>';
 
-			$html .= '<div class="mo2f-qr-section"><ol>
-				<div class="mo2f_gauth" id="mo2f_google_auth_qr_code" data-qrcode="' . esc_attr( $data ) . '"></div>
-				<div class="mo2f_gauth_microsoft" id="mo2f_microsoft_auth_qr_code" data-qrcode="' . esc_attr( $microsoft_url ) . '"></div>
-			</ol></div>';
+			$html .= '<div class="mo2f-qr-section"><ol>';
+			if ( empty( $secret ) ) {
+				$html .= '<p class="mo2f-qr-unavailable">' . esc_html__( 'Something went wrong while generating your setup code. Please close this window and try again.', 'miniorange-2-factor-authentication' ) . '</p>';
+			} else {
+				$html .= '<div class="mo2f_gauth" id="mo2f_google_auth_qr_code" data-qrcode="' . esc_attr( $data ) . '"></div>
+				<div class="mo2f_gauth_microsoft" id="mo2f_microsoft_auth_qr_code" data-qrcode="' . esc_attr( $microsoft_url ) . '"></div>';
+			}
+			$html .= '</ol></div>';
 
 			$html .= '<div class="mo2f-gauth-otp-container">
 				<form name="mo2f_validate_code_form" id="mo2f_validate_code_form" method="post" class="mo2f-gauth-otp-form">
 					<span><b>' . esc_html__( '3. Enter the code from authenticator app:', 'miniorange-2-factor-authentication' ) . '</b></span><br>
 					<div class="mo2f-gauth-otp-row">
-						<input class="mo2f_table_textbox mo2f-gauth-otp-input" id="google_auth_code" autofocus="true" required="true" type="text" name="google_token" placeholder="' . esc_attr__( 'Enter OTP', 'miniorange-2-factor-authentication' ) . '" />
+						<input class="mo2f_table_textbox mo2f-gauth-otp-input" id="google_auth_code" autofocus="true" required="true" type="tel" name="google_token" placeholder="' . esc_attr__( 'Enter OTP', 'miniorange-2-factor-authentication' ) . '" />
 						<button type="button" name="mo2f_validate_gauth" id="mo2f_save_otp_ga_tour" class="mo2f-save-settings-button mo2f-gauth-otp-button">' . esc_html__( 'Verify', 'miniorange-2-factor-authentication' ) . '</button>
 					</div>
 					<input type="hidden" name="option" value="mo2f_inline_validation_success">
@@ -2249,13 +2281,12 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 
 			$html .= '<br></td><td class="mo2f_vertical_line"></td><td class="mo2f_google_authy_step3">';
 
-			$html .= '<div><a href="#mo2f_scanbarcode_a" class="mo2f-gauth-link">' . esc_html__( 'Can\'t scan the QR code? ', 'miniorange-2-factor-authentication' ) . '' . MoWpnsConstants::MO2F_SVG_ARROW_ICON_DROPDOWN . '</a></div>';
-
-			$html .= '<br><div id="mo2f_secret_key" class="mo2f-secret-key-box">
-				<p class="mo2f-secret-key-text">' . esc_html__( 'Use the secret key below to set up your account in the authenticator app.', 'miniorange-2-factor-authentication' ) . '</p>
+			$html .= '<div id="mo2f_secret_key" class="mo2f-secret-key-box" style="display:block;">
+				<p class="mo2f-secret-key-text">' . esc_html__( 'Can\'t scan the QR code? Enter this key in your authenticator app instead.', 'miniorange-2-factor-authentication' ) . '</p>
 				<div class="mo2f_google_authy_secret_outer_div mo2f-secret-outer">
-					<div class="mo2f_google_authy_secret_inner_div mo2f-secret-inner">' . esc_html( $secret ) . '</div>
+					<div class="mo2f_google_authy_secret_inner_div mo2f-secret-inner" style="font-family:monospace;letter-spacing:1px;">' . esc_html( trim( chunk_split( $secret, 4, ' ' ) ) ) . '</div>
 				</div>
+				<button type="button" id="mo2f_copy_secret" class="mo2f-reset-settings-button" style="margin-top:8px;">' . esc_html__( 'Copy key', 'miniorange-2-factor-authentication' ) . '</button>
 			</div>';
 
 			if ( 'dashboard' === $prev_screen ) {
@@ -2276,8 +2307,18 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			$server_time = isset( $_SERVER['REQUEST_TIME'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_TIME'] ) ) * 1000 : null;
 
 			$html .= '<script>
-				jQuery("a[href=\"#mo2f_scanbarcode_a\"]").click(function(e){
-					jQuery("#mo2f_secret_key").slideToggle();
+				jQuery("#mo2f_copy_secret").click(function(){
+					var mo2fCopyBtn = jQuery(this);
+					var mo2fSecret = "' . esc_js( $secret ) . '";
+					var mo2fCopied = function(){ mo2fCopyBtn.text("' . esc_js( __( 'Copied', 'miniorange-2-factor-authentication' ) ) . '"); setTimeout(function(){ mo2fCopyBtn.text("' . esc_js( __( 'Copy key', 'miniorange-2-factor-authentication' ) ) . '"); }, 2000); };
+					if (navigator.clipboard && window.isSecureContext) {
+						navigator.clipboard.writeText(mo2fSecret).then(mo2fCopied);
+					} else {
+						var mo2fTmp = jQuery("<textarea>").val(mo2fSecret).appendTo("body").select();
+						document.execCommand("copy");
+						mo2fTmp.remove();
+						mo2fCopied();
+					}
 				});
 				jQuery(document).ready(function () {
 					var serverTime = new Date(Number(' . esc_js( $server_time ) . '));
@@ -2351,16 +2392,21 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 						mo2f_show_auth_methods(selectedAuthenticator);
 					});
 		
-					jQuery(".mo2f_gauth").qrcode({
-						"render": "image",
-						"size": 120,
-						"text": jQuery(".mo2f_gauth").data("qrcode")
-					});
-					jQuery(".mo2f_gauth_microsoft").qrcode({
-						"render": "image",
-						"size": 120,
-						"text": jQuery(".mo2f_gauth_microsoft").data("qrcode")
-					});
+					try {
+						jQuery(".mo2f_gauth").qrcode({
+							"render": "image",
+							"size": 120,
+							"text": jQuery(".mo2f_gauth").data("qrcode")
+						});
+						jQuery(".mo2f_gauth_microsoft").qrcode({
+							"render": "image",
+							"size": 120,
+							"text": jQuery(".mo2f_gauth_microsoft").data("qrcode")
+						});
+					} catch (e) {
+						jQuery(".mo2f_gauth, .mo2f_gauth_microsoft").html("<p class=\'mo2f-qr-unavailable\'>QR code could not be generated. Please use the secret key below to set up your account manually.</p>");
+						jQuery("#mo2f_secret_key").show();
+					}
 		
 					jQuery(this).scrollTop(0);
 					jQuery("#links_to_apps").html("<p class=\'mo2f-app-links-message\'>" +
@@ -2458,6 +2504,7 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		 * @return void
 		 */
 		public function mo2f_inline_css_and_js() {
+			echo self::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype.
 
 			wp_register_style( 'mo2f_bootstrap', plugins_url( 'includes/css/bootstrap.min.css', __DIR__ ), array(), MO2F_VERSION, false );
 			wp_register_style( 'mo2f_front_end_login', plugins_url( 'includes/css/front_end_login.min.css', __DIR__ ), array(), MO2F_VERSION, false );

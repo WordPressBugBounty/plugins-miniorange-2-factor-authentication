@@ -352,7 +352,7 @@ if ( current_user_can( 'manage_options' ) ) {
 	// Ensures mo2f_admin_login_bypass_2fa is always sent (cached login-settings.min.js may omit it).
 	wp_add_inline_script(
 		'login-settings-script',
-		'jQuery.ajaxPrefilter(function(o){var d=o.data;if(!d||typeof d!=="object"||d instanceof window.FormData||Array.isArray(d)||d.option!=="mo2f_enable2FA_save_option"||Object.prototype.hasOwnProperty.call(d,"mo2f_admin_login_bypass_2fa"))return;var e=document.getElementById("mo2f_admin_bypass_2fa_login");d.mo2f_admin_login_bypass_2fa=e&&e.checked?"true":"false";});',
+		'jQuery.ajaxPrefilter(function(o){if(typeof o.data!=="string"||o.data.indexOf("option=mo2f_enable2FA_save_option")===-1||o.data.indexOf("mo2f_admin_login_bypass_2fa=")!==-1)return;var e=document.getElementById("mo2f_admin_bypass_2fa_login");if(e){o.data+="&mo2f_admin_login_bypass_2fa="+(e.checked?"true":"false");}});',
 		'after'
 	);
 }

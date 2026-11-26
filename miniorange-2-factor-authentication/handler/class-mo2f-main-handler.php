@@ -757,6 +757,9 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				}
 				wp_set_auth_cookie( $user_id, ! empty( $user_details['remember'] ) );
 				MO2f_Utility::mo2f_debug_file( 'mo2fa_pass2login - User_Id-' . $user_id . ' auth cookie set, about to redirect via mo2f_redirect_user_to' );
+				if ( 'MFA_COMPLETED' === $mo2f_1stfactor_status && apply_filters( 'mo2f_skip_other_2fa_after_login', true, $currentuser ) ) {
+					remove_action( 'wp_login', array( 'WP2FA\Authenticator\Login', 'wp_login' ), 20 );
+				}
 				do_action( 'wp_login', $currentuser->user_login, $currentuser ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
 				$common_helper->mo2f_redirect_user_to( $currentuser, $redirect_to );
 				exit;
@@ -1305,6 +1308,19 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return bool
 		 */
 		public function mo2f_check_if_twofa_is_enabled( $currentuser ) {
+			if ( $this->mo2f_is_twofa_required_for_user( $currentuser ) ) {
+				return 1;
+			}
+			return self::mo2f_user_has_opted_in( $currentuser->ID ) ? 1 : 0;
+		}
+
+		/**
+		 * Checks if the site's 2FA policy (roles, super admin, per-user rules) requires 2FA for this user.
+		 *
+		 * @param object $currentuser Current user.
+		 * @return bool
+		 */
+		public function mo2f_is_twofa_required_for_user( $currentuser ) {
 			$roles             = (array) $currentuser->roles;
 			$twofactor_enabled = 0;
 			foreach ( $roles as $role ) {
@@ -1317,6 +1333,46 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				$twofactor_enabled = 1;
 			}
 			return apply_filters( 'mo2f_basic_plan_settings_filter', $twofactor_enabled, 'is_twofa_enabled', array( 'user' => $currentuser ) );
+		}
+
+		/**
+		 * Whether self-service 2FA is allowed and the user has set up 2FA on their own.
+		 *
+		 * @param int $user_id User id.
+		 * @return bool
+		 */
+		public static function mo2f_user_has_opted_in( $user_id ) {
+			global $mo2fdb_queries;
+			return (int) get_site_option( 'mo2f_allow_user_optin' ) === 1 && $mo2fdb_queries->mo2f_user_has_completed_2fa_setup( $user_id );
+		}
+
+		/**
+		 * Whether the current user may turn off 2FA they set up themselves.
+		 *
+		 * @param object $user User.
+		 * @return bool
+		 */
+		public function mo2f_user_can_opt_out( $user ) {
+			return $user && $user->ID && self::mo2f_user_has_opted_in( $user->ID ) && ! $this->mo2f_is_twofa_required_for_user( $user );
+		}
+
+		/**
+		 * Returns the "Turn off two-factor authentication" form for users who opted in.
+		 *
+		 * @param string $redirect_to Where to return after turning 2FA off.
+		 * @return string
+		 */
+		public function mo2f_get_optout_form_html( $redirect_to ) {
+			$user = wp_get_current_user();
+			if ( ! $this->mo2f_user_can_opt_out( $user ) ) {
+				return '';
+			}
+			return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="mo2f-optout-form" onsubmit="return confirm(\'' . esc_js( __( 'Turn off two-factor authentication for your account?', 'miniorange-2-factor-authentication' ) ) . '\');">'
+				. '<input type="hidden" name="action" value="mo2f_user_optout" />'
+				. '<input type="hidden" name="redirect_to" value="' . esc_url( $redirect_to ) . '" />'
+				. wp_nonce_field( 'mo2f-user-optout', '_wpnonce', true, false )
+				. '<button type="submit" class="button">' . esc_html__( 'Turn off two-factor authentication', 'miniorange-2-factor-authentication' ) . '</button>'
+				. '</form>';
 		}
 
 		/**
@@ -1340,7 +1396,13 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_start_inline_2fa( $currentuser, $redirect_to, $session_id_encrypt ) {
-			global $mo2fdb_queries;
+			global $mo2fdb_queries, $mo2f_mo_wpns_utility;
+			$lockout_remaining = $mo2f_mo_wpns_utility->mo2f_get_login_lockout_remaining( $currentuser->ID );
+			if ( $lockout_remaining > 0 ) {
+				$login_popup = new Mo2f_Login_Popup();
+				$login_popup->mo2f_show_lockout_page( $lockout_remaining );
+				exit;
+			}
 			$common_helper = new Mo2f_Common_Helper();
 			if ( get_user_meta( $currentuser->ID, 'mo2f_user_profile_set', true ) ) {
 				$selected_method = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $currentuser->ID );
@@ -1398,6 +1460,13 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_select_method_for_login( $currentuser, $mo2f_second_factor, $session_id_encrypt, $redirect_to ) {
+			global $mo2f_mo_wpns_utility;
+			$lockout_remaining = $mo2f_mo_wpns_utility->mo2f_get_login_lockout_remaining( $currentuser->ID );
+			if ( $lockout_remaining > 0 ) {
+				$login_popup = new Mo2f_Login_Popup();
+				$login_popup->mo2f_show_lockout_page( $lockout_remaining );
+				return;
+			}
 			$inline_popup  = new Mo2f_Common_Helper();
 			$process_login = $inline_popup->mo2f_get_object( $mo2f_second_factor );
 			$process_login->mo2f_prompt_2fa_login( $currentuser, $session_id_encrypt, $redirect_to );

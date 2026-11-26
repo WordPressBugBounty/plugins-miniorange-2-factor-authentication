@@ -774,7 +774,7 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 		 * @return void
 		 */
 		public function mo2f_handle_attempt_validation( $error_type, $user_id ) {
-			if ( ! $user_id ) {
+			if ( ! $user_id || self::mo2f_is_own_logged_in_session( $user_id ) ) {
 				wp_send_json_error( $error_type );
 				return;
 			}
@@ -785,12 +785,18 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 			} else {
 				self::mo2f_reset_login_attempts( $user_id );
 				$this->mo2f_set_login_lockout( $user_id );
-				wp_send_json_error(
-					array(
-						'status'    => MoWpnsConstants::MO2F_ACCOUNT_LOCKED,
-						'remaining' => MoWpnsConstants::MO2F_LOGIN_LOCKOUT_DURATION,
-					)
+				$response = array(
+					'status'    => MoWpnsConstants::MO2F_ACCOUNT_LOCKED,
+					'remaining' => MoWpnsConstants::MO2F_LOGIN_LOCKOUT_DURATION,
 				);
+				// Only redirect to a full lockout page pre-login (OTP entry/inline setup
+				// right after the password step). An already-logged-in user hitting this
+				// from the dashboard setup/test-2FA flow has nowhere useful to be
+				// redirected to, so that case keeps the existing in-modal message.
+				if ( ! is_user_logged_in() ) {
+					$response['redirect'] = add_query_arg( 'mo2f_locked', '1', wp_login_url() );
+				}
+				wp_send_json_error( $response );
 			}
 		}
 
@@ -884,11 +890,24 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 		 * @return int
 		 */
 		public function mo2f_get_login_lockout_remaining( $user_id ) {
+			if ( self::mo2f_is_own_logged_in_session( $user_id ) ) {
+				return 0;
+			}
 			$locked_until = get_transient( 'mo2f_login_lockout_' . $user_id );
 			if ( $locked_until && $locked_until > time() ) {
 				return (int) ( $locked_until - time() );
 			}
 			return 0;
+		}
+
+		/**
+		 * Checks whether the request comes from the given user's own logged-in session.
+		 *
+		 * @param int $user_id User id to check.
+		 * @return bool
+		 */
+		public static function mo2f_is_own_logged_in_session( $user_id ) {
+			return $user_id && is_user_logged_in() && get_current_user_id() === (int) $user_id;
 		}
 	}
 }

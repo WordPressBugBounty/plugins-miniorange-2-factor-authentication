@@ -365,9 +365,35 @@ if ( ! class_exists( 'MocURL' ) ) {
 
 			if ( ! $sent ) {
 				MO2f_Utility::mo2f_debug_file( 'mo2f_send_cloud_email failed for ' . $to_email . ' - customerKey set: ' . ( $customer_key ? 'yes' : 'no' ) . ' - response: ' . $response );
+
+				// Cloud delivery failed -- most commonly because the site isn't
+				// registered with miniOrange's cloud (customerKey empty), so every
+				// 2FA email (OTP, reconfiguration link, new-IP alert, etc) would
+				// otherwise be silently dropped. Fall back to the site's own mail
+				// transport instead.
+				$headers = array( 'From: ' . $from_name . ' <' . get_option( 'admin_email' ) . '>' );
+				if ( $bcc_email ) {
+					$headers[] = 'Bcc: ' . $bcc_email;
+				}
+				add_filter( 'wp_mail_content_type', array( __CLASS__, 'mo2f_wp_mail_html_content_type' ) );
+				$sent = wp_mail( $to_email, $subject, $message, $headers );
+				remove_filter( 'wp_mail_content_type', array( __CLASS__, 'mo2f_wp_mail_html_content_type' ) );
+
+				MO2f_Utility::mo2f_debug_file( 'mo2f_send_cloud_email fallback to wp_mail for ' . $to_email . ' - ' . ( $sent ? 'succeeded' : 'failed' ) );
 			}
 
 			return $sent;
+		}
+
+		/**
+		 * wp_mail_content_type callback, added only around the fallback wp_mail()
+		 * call above so it doesn't change the content type of any other mail sent
+		 * on the site.
+		 *
+		 * @return string
+		 */
+		public static function mo2f_wp_mail_html_content_type() {
+			return 'text/html';
 		}
 
 		/**

@@ -224,7 +224,7 @@ if ( ! class_exists( 'MoWpnsConstants' ) ) {
 			),
 			self::GOOGLE_AUTHENTICATOR => array(
 				'selected_2fa_method'      => self::GOOGLE_AUTHENTICATOR,
-				'test_method_instructions' => 'verification code from the configured account in your Google Authenticator app.',
+				'test_method_instructions' => 'verification code from the configured account in your authenticator app.',
 				'option_name'              => 'mo2f_validate_google_authy_test',
 				'nonce_name'               => 'mo2f-validate-google-authy-test-nonce',
 			),
@@ -248,7 +248,7 @@ if ( ! class_exists( 'MoWpnsConstants' ) ) {
 		 * @var array
 		 */
 		public static $mo2f_cap_to_small = array(
-			self::GOOGLE_AUTHENTICATOR   => 'Google Authenticator',
+			self::GOOGLE_AUTHENTICATOR   => 'Authenticator App',
 			self::SECURITY_QUESTIONS     => 'Security Questions',
 			self::OUT_OF_BAND_EMAIL      => 'Email Verification',
 			self::OTP_OVER_SMS           => 'OTP Over SMS',
@@ -384,6 +384,30 @@ if ( ! class_exists( 'MoWpnsConstants' ) ) {
 					return $method;
 				}
 			}
+		}
+
+		/**
+		 * Returns a stable, space-free identifier for a 2FA method, used for
+		 * things that must never change even if the user-facing display label
+		 * (mo2f_cap_to_small) is reworded: the authmethods icon filename and
+		 * every existing user's `mo2f_<slug>_config_status` option name.
+		 *
+		 * GOOGLE_AUTHENTICATOR is special-cased because its display label was
+		 * changed from "Google Authenticator" to "Authenticator App", but the
+		 * icon file on disk (includes/images/authmethods/GoogleAuthenticator.png)
+		 * and every already-configured user's option name were not -- deriving
+		 * the slug from the new label would silently break both for existing
+		 * installs. Every other method's slug is unaffected since their display
+		 * labels haven't changed.
+		 *
+		 * @param string $method Method name.
+		 * @return string
+		 */
+		public static function mo2f_get_method_slug( $method ) {
+			if ( self::GOOGLE_AUTHENTICATOR === $method ) {
+				return 'GoogleAuthenticator';
+			}
+			return str_replace( ' ', '', self::mo2f_convert_method_name( $method, 'cap_to_small' ) );
 		}
 	}
 	new MoWpnsConstants();

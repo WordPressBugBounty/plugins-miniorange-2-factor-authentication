@@ -239,7 +239,7 @@ if ( ! class_exists( 'Mo2f_Backup_Codes' ) ) {
 		 */
 		public function mo2f_get_login_script() {
 			$common_helper = new Mo2f_Common_Helper();
-			$script        = '<script>			jQuery("#mo2f_validate").click(function() {' . $common_helper->mo2f_show_loader() . '
+			$script        = '<script>' . $common_helper->mo2f_get_lockout_countdown_js() . 'jQuery("#mo2f_validate").click(function() {' . $common_helper->mo2f_show_loader() . '
 				var nonce = "' . wp_create_nonce( 'mo-two-factor-ajax-nonce' ) . '";
 				var ajaxurl = "' . esc_js( admin_url( 'admin-ajax.php' ) ) . '";
 				var data = {

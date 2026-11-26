@@ -6,10 +6,11 @@
  */
 
 /**
- * Plugin Name: Two-Factor Authentication (2FA) – Passkey & Google Authenticator
+ * Plugin Name: 2FA (Two-factor authentication) for WP - Google Authenticator & Passkey
  * Plugin URI: https://miniorange.com
- * Description: This TFA plugin provides various two-factor authentication methods as an additional layer of security after the default WordPress login. Free plan: unlimited users with Google Authenticator, Email OTP, Security Questions (KBA), and Passkey; premium unlocks SMS/WhatsApp OTP, Authy/LastPass/Microsoft Authenticator, and advanced policies.
- * Version: 6.7.0
+ * Description: WordPress two-factor (2FA) authentication with Google Authenticator, Passkey, Email/SMS OTP, Push Notification. Free for unlimited users.
+ * Version: 6.7.1
+ * Requires PHP: 7.0
  * Author: miniOrange
  * Author URI: https://miniorange.com
  * Text Domain: miniorange-2-factor-authentication
@@ -44,7 +45,7 @@ require __DIR__ . DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR . 'new-
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'traits' . DIRECTORY_SEPARATOR . 'class-instance.php';
 
 define( 'MO_HOST_NAME', 'https://login.xecurify.com' );
-define( 'MO2F_VERSION', '6.7.0' );
+define( 'MO2F_VERSION', '6.7.1' );
 define( 'MO2F_PLUGIN_URL', ( plugin_dir_url( __FILE__ ) ) );
 define( 'MO2F_TEST_MODE', false );
 define( 'MO2F_IS_ONPREM', get_option( 'is_onprem', 1 ) );
@@ -100,6 +101,8 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			add_action( 'admin_init', array( $this, 'mo2f_drop_wpns_attack_logs_and_network_email_sent_audit' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_handle_first_setup_nudge_dismiss' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_handle_user_limit_notice_dismiss' ) );
+			add_action( 'admin_init', array( $this, 'mo2f_handle_conflicting_2fa_notice_dismiss' ) );
+			add_action( 'admin_notices', array( $this, 'mo2f_conflicting_2fa_plugin_notice' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_remove_telegram_otp_method' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_reset_premium_only_2fa_methods' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_force_visual_editor_for_email_templates' ) );
@@ -300,6 +303,68 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			}
 			update_site_option( 'mo2f_first_setup_nudge_dismissed_at', time() );
 			wp_safe_redirect( remove_query_arg( array( 'mo2f_dismiss_first_setup_nudge', '_wpnonce' ) ) );
+			exit;
+		}
+
+		/**
+		 * Returns the other active two-factor plugins, keyed by plugin file.
+		 *
+		 * @return array
+		 */
+		private function mo2f_get_conflicting_2fa_plugins() {
+			if ( ! function_exists( 'is_plugin_active' ) ) {
+				include_once ABSPATH . 'wp-admin/includes/plugin.php';
+			}
+			$known  = array(
+				'wp-2fa/wp-2fa.php'                                  => 'WP 2FA',
+				'two-factor/two-factor.php'                          => 'Two Factor',
+				'google-authenticator/google-authenticator.php'      => 'Google Authenticator',
+				'two-factor-authentication/two-factor-login.php'     => 'Two Factor Authentication',
+				'wordfence-login-security/wordfence-login-security.php' => 'Wordfence Login Security',
+			);
+			$active = array();
+			foreach ( $known as $file => $name ) {
+				if ( is_plugin_active( $file ) ) {
+					$active[ $file ] = $name;
+				}
+			}
+			return $active;
+		}
+
+		/**
+		 * Warns administrators when another two-factor plugin is active alongside this one.
+		 *
+		 * @return void
+		 */
+		public function mo2f_conflicting_2fa_plugin_notice() {
+			if ( ! current_user_can( 'manage_options' ) ) {
+				return;
+			}
+			$conflicts = $this->mo2f_get_conflicting_2fa_plugins();
+			if ( empty( $conflicts ) || get_site_option( 'mo2f_conflicting_2fa_notice_dismissed' ) === md5( implode( ',', array_keys( $conflicts ) ) ) ) {
+				return;
+			}
+			$dismiss_url = wp_nonce_url( add_query_arg( 'mo2f_dismiss_conflicting_2fa_notice', '1' ), 'mo2f-dismiss-conflicting-2fa-notice' );
+			/* translators: %s: comma-separated list of plugin names. */
+			$message = sprintf( __( 'miniOrange 2-Factor: %s is also active. Users who complete miniOrange 2FA at login are not prompted again by the other plugin, but the two plugins keep separate policies and settings. We recommend using only one two-factor plugin.', 'miniorange-2-factor-authentication' ), implode( ', ', $conflicts ) );
+			echo '<div class="notice notice-warning"><p>' . esc_html( $message ) . ' <a href="' . esc_url( $dismiss_url ) . '">' . esc_html__( 'Dismiss', 'miniorange-2-factor-authentication' ) . '</a></p></div>';
+		}
+
+		/**
+		 * Persist dismiss action for the conflicting 2FA plugin notice.
+		 *
+		 * @return void
+		 */
+		public function mo2f_handle_conflicting_2fa_notice_dismiss() {
+			if ( ! current_user_can( 'manage_options' ) || ! isset( $_GET['mo2f_dismiss_conflicting_2fa_notice'] ) ) {
+				return;
+			}
+			$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+			if ( ! wp_verify_nonce( $nonce, 'mo2f-dismiss-conflicting-2fa-notice' ) ) {
+				return;
+			}
+			update_site_option( 'mo2f_conflicting_2fa_notice_dismissed', md5( implode( ',', array_keys( $this->mo2f_get_conflicting_2fa_plugins() ) ) ) );
+			wp_safe_redirect( remove_query_arg( array( 'mo2f_dismiss_conflicting_2fa_notice', '_wpnonce' ) ) );
 			exit;
 		}
 

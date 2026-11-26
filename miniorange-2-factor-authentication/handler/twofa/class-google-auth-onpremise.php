@@ -78,7 +78,7 @@ if ( ! class_exists( 'Google_Auth_Onpremise' ) ) {
 		 * @throws Exception Throws exception.
 		 * @return string
 		 */
-		public function mo2f_create_secret( $secret_length = 16 ) {
+		public function mo2f_create_secret( $secret_length = 32 ) {
 			$valid_chars = $this->mo2f_get_base32_lookup_table();
 			// Valid secret lengths are 80 to 640 bits.
 			if ( $secret_length < 16 || $secret_length > 128 ) {

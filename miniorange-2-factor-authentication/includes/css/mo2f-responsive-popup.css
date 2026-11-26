@@ -1024,7 +1024,13 @@ a[href="#resend"] {
 	box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--mo2f-wp-accent) !important;
 }
 
-.mo_customer_validation-modal-content .mo2f-save-settings-button:disabled {
+.mo_customer_validation-modal-content .mo2f-save-settings-button:disabled,
+.mo_customer_validation-modal-content .mo2f-save-settings-button:disabled:hover,
+.mo_customer_validation-modal-content .mo2f-save-settings-button:disabled:focus,
+.mo_customer_validation-modal-content .mo2f-save-settings-button:disabled:active,
+.mo_customer_validation-modal-content #mo2f_catchy_validate:disabled,
+.mo_customer_validation-modal-content #mo2f_validate:disabled,
+.mo_customer_validation-modal-content #mo2f_save_kba:disabled {
 	background: #a7aaad !important;
 	border-color: #a7aaad !important;
 	box-shadow: none !important;

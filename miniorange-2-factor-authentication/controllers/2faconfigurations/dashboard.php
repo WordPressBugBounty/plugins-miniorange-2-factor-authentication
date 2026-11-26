@@ -6,12 +6,13 @@
  */
 
 use TwoFA\Helper\Mo2f_Common_Helper;
+use TwoFA\Helper\MoWpnsConstants;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-global $wp_roles, $mo2fdb_queries, $mo2f_wpns_db_queries, $mo2f_dir_name;
+global $wp_roles, $mo2fdb_queries, $mo2f_wpns_db_queries, $mo2f_dir_name, $mo2f_onprem_cloud_obj;
 
 $mo2f_lv_needed = apply_filters( 'mo2f_is_lv_needed', false );
 
@@ -38,7 +39,13 @@ $mo2f_adoption_percent       = $mo2f_required_users_total > 0
 	: 0;
 
 $mo2f_enable_2fa         = get_site_option( 'mo2f_activate_plugin' );
-$mo2f_methods_selected   = (array) get_site_option( 'mo2f_auth_methods_for_users', array() );
+$mo2f_methods_selected   = array();
+foreach ( $mo2f_onprem_cloud_obj->mo2f_plan_methods() as $mo2f_plan_method => $mo2f_plan_method_details ) {
+	if ( empty( $mo2f_plan_method_details['crown'] ) ) {
+		$mo2f_methods_selected[] = MoWpnsConstants::mo2f_convert_method_name( $mo2f_plan_method, 'cap_to_small' );
+	}
+}
+$mo2f_login_report_enabled = 'true' === get_site_option( 'mo2f_enable_login_report' );
 $mo2f_change_alerts_on   = get_site_option( 'mo2f_enable_2fa_change_alerts', 1 );
 $mo2f_reminder_emails_on = get_site_option( 'mo2f_enable_2fa_reminder_emails' );
 $mo2f_account_connected  = ! empty( get_site_option( 'mo2f_customerKey' ) );

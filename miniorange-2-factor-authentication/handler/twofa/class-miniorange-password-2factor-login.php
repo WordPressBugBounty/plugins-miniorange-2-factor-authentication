@@ -331,7 +331,7 @@ if ( ! class_exists( 'Miniorange_Password_2Factor_Login' ) ) {
 			global $mo2fdb_queries;
 			$details_to_be_updated  = array();
 			$user_details_key_value = array(
-				'mo2f_' . implode( '', explode( ' ', MoWpnsConstants::mo2f_convert_method_name( $twofa_method, 'cap_to_small' ) ) ) . '_config_status' => $config_status,
+				'mo2f_' . MoWpnsConstants::mo2f_get_method_slug( $twofa_method ) . '_config_status' => $config_status,
 				'mo2f_configured_2FA_method'          => $twofa_method,
 				'user_registration_with_miniorange'   => $user_registation,
 				'mo_2factor_user_registration_status' => $tfastatus,

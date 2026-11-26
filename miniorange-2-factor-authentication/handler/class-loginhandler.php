@@ -42,6 +42,7 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 
 			add_action( 'wp_login', array( $this, 'mo_wpns_login_success' ) );
 			add_action( 'wp_login_failed', array( $this, 'mo_wpns_login_failed' ) );
+			add_action( 'admin_post_mo2f_user_optout', array( $this, 'mo2f_handle_user_optout' ) );
 
 			if ( get_site_option( 'mo_wpns_activate_recaptcha_for_woocommerce_registration' ) ) {
 				add_action( 'woocommerce_register_post', array( $this, 'wooc_validate_user_captcha_register' ), 1, 3 );
@@ -51,15 +52,8 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		}
 
 		/**
-		 * Shows a short 2FA status note on the WooCommerce "My Account" dashboard.
-		 *
-		 * The "Manage two-factor authentication" link points at a wp-admin page.
-		 * WooCommerce redirects any user without the `edit_posts` capability
-		 * (e.g. the Customer/Subscriber roles) away from wp-admin entirely by
-		 * default (WC_Admin::prevent_admin_access()), before our page ever
-		 * loads -- so linking there for a plain customer is a dead end. Only
-		 * show the link to users who can actually reach it; everyone else gets
-		 * the status message without a link that would just bounce them.
+		 * Shows a short 2FA status note on the WooCommerce "My Account" dashboard,
+		 * linking to the My Account two-factor tab where the user can set it up or manage it.
 		 *
 		 * @return void
 		 */
@@ -68,27 +62,31 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 			if ( ! $current_user || 0 === $current_user->ID ) {
 				return;
 			}
-			$main_handler       = new Mo2f_Main_Handler();
-			$twofa_required     = $main_handler->mo2f_check_if_twofa_is_enabled( $current_user );
-			$can_reach_wp_admin = current_user_can( 'edit_posts' );
-			$box_style          = 'margin:0 0 20px;padding:12px 16px;border:1px solid #d9dde1;border-left:4px solid #1f6f64;border-radius:4px;background:#f7faf9;font-size:14px;line-height:1.5;';
+			global $mo2fdb_queries;
+			$main_handler   = new Mo2f_Main_Handler();
+			$twofa_required = (bool) $main_handler->mo2f_check_if_twofa_is_enabled( $current_user );
+			$twofa_is_setup = $mo2fdb_queries->mo2f_user_has_completed_2fa_setup( $current_user->ID );
+			$optin_allowed = (int) get_site_option( 'mo2f_allow_user_optin' ) === 1;
+			if ( ! $twofa_required && ! $twofa_is_setup && ! $optin_allowed ) {
+				return;
+			}
+			$box_style = 'margin:0 0 20px;padding:12px 16px;border:1px solid #d9dde1;border-left:4px solid #1f6f64;border-radius:4px;background:#f7faf9;font-size:14px;line-height:1.5;';
 
-			if ( $twofa_required ) {
-				$message = esc_html__( 'Your account requires two-factor authentication for sign-in.', 'miniorange-2-factor-authentication' );
+			if ( $twofa_is_setup ) {
+				$message   = __( 'Two-factor authentication is active on your account.', 'miniorange-2-factor-authentication' );
+				$link_text = __( 'Manage two-factor authentication', 'miniorange-2-factor-authentication' );
+			} elseif ( $twofa_required ) {
+				$message   = __( 'Your account requires two-factor authentication.', 'miniorange-2-factor-authentication' );
+				$link_text = __( 'Set up two-factor authentication', 'miniorange-2-factor-authentication' );
 			} else {
-				$message = esc_html__( 'Want extra security? You can turn on optional two-factor authentication for your account.', 'miniorange-2-factor-authentication' );
+				$message   = __( 'Want extra security? You can turn on two-factor authentication for your account.', 'miniorange-2-factor-authentication' );
+				$link_text = __( 'Turn on two-factor authentication', 'miniorange-2-factor-authentication' );
 			}
 
-			echo '<div class="mo2f-wc-trust-badge" style="' . esc_attr( $box_style ) . '">'
-				. '&#x1F512; ' . $message . ' '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $message is esc_html__() output, escaped at assignment above.
-
-			if ( $can_reach_wp_admin ) {
-				$account_url = admin_url( 'admin.php?page=mo_2fa_my_account' );
-				echo '<a href="' . esc_url( $account_url ) . '">' . esc_html__( 'Manage two-factor authentication', 'miniorange-2-factor-authentication' ) . '</a>';
-			} else {
-				echo esc_html__( 'Contact the site administrator to set this up for your account.', 'miniorange-2-factor-authentication' );
+			echo '<div class="mo2f-wc-trust-badge" style="' . esc_attr( $box_style ) . '">&#x1F512; ' . esc_html( $message ) . ' ';
+			if ( ( $twofa_required || $optin_allowed ) && function_exists( 'wc_get_account_endpoint_url' ) ) {
+				echo '<a href="' . esc_url( wc_get_account_endpoint_url( Mo2f_Setup_Shortcode::WC_ENDPOINT ) ) . '">' . esc_html( $link_text ) . '</a>';
 			}
-
 			echo '</div>';
 		}
 
@@ -132,6 +130,7 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 			add_action( 'show_user_profile', array( $this, 'mo2f_render_recent_logins_on_profile' ), 10, 3 );
 			add_action( 'personal_options_update', array( $this, 'user_two_factor_options_update' ), 10, 3 );
 			add_action( 'edit_user_profile_update', array( $this, 'user_two_factor_options_update' ), 10, 3 );
+			add_filter( 'login_message', array( $this, 'mo2f_lockout_login_message' ) );
 			global $mo2f_mo_wpns_utility, $mo2f_dir_name;
 			$w_a_f_enabled = get_site_option( 'WAFEnabled' );
 			$waflevel      = get_site_option( 'WAF' );
@@ -195,6 +194,22 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		}
 
 		/**
+		 * Shows the 2FA lockout notice on the login page after a lockout redirect.
+		 *
+		 * @param string $message Existing login message.
+		 * @return string
+		 */
+		public function mo2f_lockout_login_message( $message ) {
+			if ( ! isset( $_GET['mo2f_locked'] ) ) { //phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag, no action is performed.
+				return $message;
+			}
+			$minutes = (int) ceil( MoWpnsConstants::MO2F_LOGIN_LOCKOUT_DURATION / 60 );
+			/* translators: %d: lockout duration in minutes. */
+			$text = sprintf( _n( 'Too many incorrect attempts. Two-factor verification is locked for %d minute. Please try again later.', 'Too many incorrect attempts. Two-factor verification is locked for %d minutes. Please try again later.', $minutes, 'miniorange-2-factor-authentication' ), $minutes );
+			return $message . '<div id="login_error" class="notice notice-error"><p>' . esc_html( $text ) . '</p></div>';
+		}
+
+		/**
 		 * Renders a "Recent Logins" panel on a user's profile page.
 		 *
 		 * @param \WP_User $user Profile being viewed.
@@ -202,12 +217,35 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		 */
 		public function mo2f_render_recent_logins_on_profile( $user ) {
 			global $mo2f_dir_name;
-			if ( ! current_user_can( 'edit_user', $user->ID ) ) {
+			if ( ! current_user_can( 'edit_user', $user->ID ) || 'true' !== get_site_option( 'mo2f_enable_login_report' ) ) {
 				return;
 			}
 			if ( file_exists( $mo2f_dir_name . 'handler' . DIRECTORY_SEPARATOR . 'user-profile-recent-logins.php' ) ) {
 				include $mo2f_dir_name . 'handler' . DIRECTORY_SEPARATOR . 'user-profile-recent-logins.php';
 			}
+		}
+
+		/**
+		 * Turns off 2FA for a user who set it up themselves under the self-service setting.
+		 *
+		 * @return void
+		 */
+		public function mo2f_handle_user_optout() {
+			check_admin_referer( 'mo2f-user-optout' );
+			$user        = wp_get_current_user();
+			$redirect_to = isset( $_POST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_POST['redirect_to'] ) ) : admin_url();
+			$redirect_to = wp_validate_redirect( $redirect_to, admin_url() );
+			$main        = new Mo2f_Main_Handler();
+			if ( ! $main->mo2f_user_can_opt_out( $user ) ) {
+				wp_safe_redirect( add_query_arg( 'mo2f_optout', 'denied', $redirect_to ) );
+				exit;
+			}
+			Mo2f_Reconfigure_Link::mo2f_reset_2fa_after_verified_recovery( $user->ID );
+			foreach ( array( 'mo2f_secret_ga', 'mo2f_backup_codes', 'mo_backup_code_generated', 'mo2f_user_profile_set' ) as $meta_key ) {
+				delete_user_meta( $user->ID, $meta_key );
+			}
+			wp_safe_redirect( add_query_arg( 'mo2f_optout', 'done', $redirect_to ) );
+			exit;
 		}
 
 		/**

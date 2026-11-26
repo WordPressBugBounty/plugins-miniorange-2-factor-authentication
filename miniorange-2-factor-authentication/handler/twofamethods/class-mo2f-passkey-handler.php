@@ -185,7 +185,7 @@ if ( ! class_exists( 'Mo2f_PASSKEY_Handler' ) ) {
 			$common_helper = new Mo2f_Common_Helper();
 			$inline_helper = new Mo2f_Inline_Popup();
 			$common_helper->mo2f_inline_css_and_js();
-			$html  = '<html><head><meta charset="utf-8"/>
+			$html  = \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype() . '<html><head><meta charset="utf-8"/>
 			<meta http-equiv="X-UA-Compatible" content="IE=edge">
 			<meta name="viewport" content="width=device-width, initial-scale=1">
 			</head><body>';

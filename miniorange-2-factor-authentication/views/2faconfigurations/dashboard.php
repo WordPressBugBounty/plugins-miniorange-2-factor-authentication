@@ -77,7 +77,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<div class="mo2f-dash-check-desc">
 					<?php
 					if ( count( $mo2f_methods_selected ) > 0 ) {
-						echo esc_html( implode( ', ', array_map( 'strtolower', $mo2f_methods_selected ) ) );
+						echo esc_html( implode( ', ', $mo2f_methods_selected ) );
 					} else {
 						esc_html_e( 'No methods selected yet', 'miniorange-2-factor-authentication' );
 					}
@@ -132,7 +132,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<h2><?php esc_html_e( 'Recent activity', 'miniorange-2-factor-authentication' ); ?></h2>
 		</div>
 		<div class="mo2f-dash-activity">
-			<?php if ( empty( $mo2f_recent_activity ) ) : ?>
+			<?php if ( empty( $mo2f_recent_activity ) && ! $mo2f_login_report_enabled ) : ?>
+				<div class="mo2f-dash-check-desc" style="padding:16px 18px;">
+					<?php esc_html_e( 'Login reporting is turned off.', 'miniorange-2-factor-authentication' ); ?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=mo_2fa_reports&subpage=loginreport' ) ); ?>"><?php esc_html_e( 'Turn it on', 'miniorange-2-factor-authentication' ); ?></a>
+				</div>
+			<?php elseif ( empty( $mo2f_recent_activity ) ) : ?>
 				<div class="mo2f-dash-check-desc" style="padding:16px 18px;"><?php esc_html_e( 'No login activity recorded yet.', 'miniorange-2-factor-authentication' ); ?></div>
 			<?php endif; ?>
 			<?php foreach ( $mo2f_recent_activity as $mo2f_event ) : ?>

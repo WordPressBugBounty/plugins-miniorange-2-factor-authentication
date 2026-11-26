@@ -58,9 +58,9 @@ $mo2f_email                  = ! empty( $mo2f_email ) ? $mo2f_email : $user->use
 $mo2f_pass_2fa_login_session = new Miniorange_Password_2Factor_Login();
 
 $mo2f_two_factor_methods_descriptions = array(
-	MoWpnsConstants::GOOGLE_AUTHENTICATOR => 'administrator' === $user->roles[0] ? __( 'Please scan the below QR code using Google Authenticator app.', 'miniorange-2-factor-authentication' ) : sprintf(
+	MoWpnsConstants::GOOGLE_AUTHENTICATOR => 'administrator' === $user->roles[0] ? __( 'Please scan the below QR code using your authenticator app.', 'miniorange-2-factor-authentication' ) : sprintf(
 		/* translators: %s: user email */
-		__( 'Link to configure Google authenticator method will be sent to %s.', 'miniorange-2-factor-authentication' ),
+		__( 'Link to configure the authenticator app method will be sent to %s.', 'miniorange-2-factor-authentication' ),
 		$user->user_email
 	),
 	MoWpnsConstants::SECURITY_QUESTIONS   => sprintf(
@@ -109,15 +109,45 @@ wp_enqueue_script( 'mo2f_intl_tel_script', plugin_dir_url( __FILE__ ) . '../incl
 wp_enqueue_script( 'mo_wpns_min_qrcode_script', $mo2f_main_dir . '/includes/jquery-qrcode/jquery-qrcode.min.js', array(), MO2F_VERSION, false );
 wp_enqueue_style( 'mo2f_user-profile_style', $mo2f_main_dir . '/includes/css/user-profile.min.css', array(), MO2F_VERSION );
 wp_enqueue_script( 'user-profile-2fa-script', $mo2f_main_dir . '/includes/js/user-profile-twofa.min.js', array(), MO2F_VERSION, false );
-$twofa_heading  = __( 'Set-up 2FA method for ', 'miniorange-2-factor-authentication' );
-$twofa_heading .= $mo2f_userid === $user->ID ? __( 'yourself', 'miniorange-2-factor-authentication' ) : $user->user_login;
+$mo2f_is_setup = ! empty( $mo2f_current_method ) && $mo2fdb_queries->mo2f_user_has_completed_2fa_setup( $user->ID );
+if ( $mo2f_is_setup ) {
+	$twofa_heading = $mo2f_same_user ? __( 'Two-factor authentication', 'miniorange-2-factor-authentication' ) : sprintf(
+		/* translators: %s: user login */
+		__( 'Two-factor authentication for %s', 'miniorange-2-factor-authentication' ),
+		$user->user_login
+	);
+} else {
+	$twofa_heading  = __( 'Set-up 2FA method for ', 'miniorange-2-factor-authentication' );
+	$twofa_heading .= $mo2f_userid === $user->ID ? __( 'yourself', 'miniorange-2-factor-authentication' ) : $user->user_login;
+}
 ?>
 <h3>
 <input type="checkbox" name="mo2f_enable_userprofile_2fa" onChange="mo2f_set_2fa_authentication()" value="1" <?php checked( $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user->ID ) !== '' ); ?> />
 	<?php echo esc_html( $twofa_heading ); ?></h3>
 	<input type="hidden" name="option" value="mo2f_enable_twofactor_userprofile">
 	<input type="hidden" id="mo2f_enable_user_profile_2fa_nonce"  name="mo2f_enable_user_profile_2fa_nonce" value="<?php echo esc_attr( wp_create_nonce( 'mo-two-factor-ajax-nonce' ) ); ?>"/>
-<table class="form-table" id="mo2fa_form-table-user-profile">
+<?php if ( $mo2f_is_setup ) : ?>
+<table class="form-table" id="mo2f-profile-2fa-status">
+	<tr>
+		<th style="text-align: left;"><?php esc_html_e( 'Status', 'miniorange-2-factor-authentication' ); ?></th>
+		<td>
+			<span class="dashicons dashicons-yes-alt" style="color:#00a32a;"></span>
+			<strong><?php esc_html_e( 'Active', 'miniorange-2-factor-authentication' ); ?></strong> &mdash;
+			<?php echo esc_html( MoWpnsConstants::mo2f_convert_method_name( $mo2f_current_method, 'cap_to_small' ) ); ?>
+			<button type="button" class="button" id="mo2f-profile-change-method" style="margin-left:12px;"><?php esc_html_e( 'Change method', 'miniorange-2-factor-authentication' ); ?></button>
+		</td>
+	</tr>
+</table>
+<script>
+	jQuery( function() {
+		jQuery( '#mo2f-profile-change-method' ).on( 'click', function() {
+			jQuery( '#mo2fa_form-table-user-profile' ).show();
+			jQuery( this ).hide();
+		} );
+	} );
+</script>
+<?php endif; ?>
+<table class="form-table" id="mo2fa_form-table-user-profile" <?php echo $mo2f_is_setup ? 'style="display:none;"' : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute. ?>>
 	<tr>
 		<th style="text-align: left;">
 			<?php esc_html_e( '2-Factor Options', 'miniorange-2-factor-authentication' ); ?>

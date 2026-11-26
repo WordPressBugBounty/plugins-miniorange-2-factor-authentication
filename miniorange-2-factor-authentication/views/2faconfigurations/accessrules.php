@@ -96,6 +96,16 @@ if ( current_user_can( 'manage_options' ) ) {
 					</div>
 					<p class="mo2f-quicksetup-bypass__hint"><?php esc_html_e( 'When enabled, administrators still complete the usual 2FA step, but the login screen adds a recovery link to finish without 2FA if they have trouble.', 'miniorange-2-factor-authentication' ); ?></p>
 				</div>
+				<?php
+				$mo2f_allow_user_optin = (int) get_site_option( 'mo2f_allow_user_optin' );
+				?>
+				<div class="mo2f-quicksetup-bypass">
+					<div class="mo2f-enable-2fa-roles mo2f-quicksetup-bypass__pill<?php echo $mo2f_allow_user_optin ? ' mo2f-active-2' : ''; ?>">
+						<input type="checkbox" class="role-checkbox" id="mo2f_allow_user_optin" onchange="this.closest('.mo2f-quicksetup-bypass__pill').classList.toggle('mo2f-active-2', this.checked);" <?php checked( $mo2f_allow_user_optin ); ?> />
+						<label for="mo2f_allow_user_optin"><?php esc_html_e( 'Let users turn on 2FA for themselves', 'miniorange-2-factor-authentication' ); ?></label>
+					</div>
+					<p class="mo2f-quicksetup-bypass__hint"><?php esc_html_e( 'Users in roles that are not required to use 2FA can set it up from the Setup 2FA page, the WooCommerce My Account page or the [mo2f_2fa_setup] shortcode. Once a user has set up 2FA, it is required at their every login until they turn it off.', 'miniorange-2-factor-authentication' ); ?></p>
+				</div>
 			</div>
 			<div class="relative mb-mo-3 mo2f-basic-plan mo2f_reduce_margin">
 				<div class="my-mo-3">
@@ -221,7 +231,12 @@ if ( current_user_can( 'manage_options' ) ) {
 	// Ensures mo2f_admin_login_bypass_2fa is always sent (cached login-settings.min.js may omit it).
 	wp_add_inline_script(
 		'login-settings-script',
-		'jQuery.ajaxPrefilter(function(o){var d=o.data;if(!d||typeof d!=="object"||d instanceof window.FormData||Array.isArray(d)||d.option!=="mo2f_enable2FA_save_option"||Object.prototype.hasOwnProperty.call(d,"mo2f_admin_login_bypass_2fa"))return;var e=document.getElementById("mo2f_admin_bypass_2fa_login");d.mo2f_admin_login_bypass_2fa=e&&e.checked?"true":"false";});',
+		'jQuery.ajaxPrefilter(function(o){if(typeof o.data!=="string"||o.data.indexOf("option=mo2f_enable2FA_save_option")===-1||o.data.indexOf("mo2f_admin_login_bypass_2fa=")!==-1)return;var e=document.getElementById("mo2f_admin_bypass_2fa_login");if(e){o.data+="&mo2f_admin_login_bypass_2fa="+(e.checked?"true":"false");}});',
+		'after'
+	);
+	wp_add_inline_script(
+		'login-settings-script',
+		'jQuery.ajaxPrefilter(function(o){if(typeof o.data!=="string"||o.data.indexOf("option=mo2f_enable2FA_save_option")===-1||o.data.indexOf("mo2f_allow_user_optin=")!==-1)return;var e=document.getElementById("mo2f_allow_user_optin");if(e){o.data+="&mo2f_allow_user_optin="+(e.checked?"true":"false");}});',
 		'after'
 	);
 }

@@ -37,7 +37,7 @@ if ( ! class_exists( 'Mo2f_Captcha_Handler' ) ) {
 			}
 			add_action( 'login_enqueue_scripts', array( $this, 'mo2f_captcha_enqueue_assets' ) );
 			add_action( 'login_form', array( $this, 'mo2f_render_captcha_widget' ) );
-			add_filter( 'authenticate', array( $this, 'mo2f_verify_captcha_on_login' ), 10 );
+			add_filter( 'authenticate', array( $this, 'mo2f_verify_captcha_on_login' ), 25 );
 		}
 
 		/**
@@ -100,11 +100,15 @@ if ( ! class_exists( 'Mo2f_Captcha_Handler' ) ) {
 		}
 
 		/**
+		 * Verifies the CAPTCHA on wp-login.php submissions. Runs after core's password check
+		 * (priority 20) and overrides its result, so a failed CAPTCHA blocks the login and
+		 * does not reveal whether the credentials were valid.
+		 *
 		 * @param WP_User|WP_Error|null $user Current authentication result.
 		 * @return WP_User|WP_Error|null
 		 */
 		public function mo2f_verify_captcha_on_login( $user ) {
-			if ( $user instanceof WP_User || ! $this->mo2f_is_wp_login_request() ) {
+			if ( ! $this->mo2f_is_wp_login_request() || ! isset( $_POST['log'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only checks whether a login form was submitted.
 				return $user;
 			}
 			$secret_key = get_site_option( 'mo2f_captcha_secret_key' );

@@ -98,17 +98,7 @@ if ( ! class_exists( 'Mo_2f_Ajax' ) ) {
 			if ( ! check_ajax_referer( 'mo-two-factor-ajax-nonce', 'nonce', false ) || ! current_user_can( 'edit_users' ) ) {
 				wp_send_json_error( 'mo2f-ajax' );
 			} else {
-				$auth_name  = isset( $_POST['auth_name'] ) ? sanitize_text_field( wp_unslash( $_POST['auth_name'] ) ) : null;
-				$session_id = isset( $_POST['session_id'] ) ? sanitize_text_field( wp_unslash( $_POST['session_id'] ) ) : null;
-				if ( MoWpnsConstants::MSFT_AUTH === $auth_name ) {
-					$url = isset( $_POST['micro_soft_url'] ) ? sanitize_text_field( wp_unslash( $_POST['micro_soft_url'] ) ) : null;
-				} else {
-					$url = isset( $_POST['g_auth_url'] ) ? sanitize_text_field( wp_unslash( $_POST['g_auth_url'] ) ) : null;
-				}
-				$current_user = wp_get_current_user();
-				update_user_meta( $current_user->ID, 'mo2f_ga_qrCode', $url );
 				wp_send_json_success();
-
 			}
 		}
 
@@ -280,11 +270,16 @@ if ( ! class_exists( 'Mo_2f_Ajax' ) ) {
 			$email     = ! empty( $email ) ? $email : $user->user_email;
 			$otp_token = isset( $_POST['code'] ) ? sanitize_text_field( wp_unslash( $_POST['code'] ) ) : null;
 			$ga_secret = isset( $_POST['ga_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['ga_secret'] ) ) : null;
-
-			$mo2f_onprem_cloud_obj->mo2f_set_gauth_secret( $user_id, $email, $ga_secret );
+			if ( empty( $ga_secret ) || empty( $otp_token ) ) {
+				wp_send_json_success( 'FAILURE' );
+			}
 
 			$google_response = json_decode( $mo2f_onprem_cloud_obj->mo2f_validate_google_auth( $email, $otp_token, $ga_secret ), true );
-			wp_send_json_success( $google_response['status'] );
+			$status          = isset( $google_response['status'] ) ? $google_response['status'] : 'FAILURE';
+			if ( 'SUCCESS' === $status ) {
+				$mo2f_onprem_cloud_obj->mo2f_set_gauth_secret( $user_id, $email, $ga_secret );
+			}
+			wp_send_json_success( $status );
 		}
 		/**
 		 * Function to redirect user on ajax login.

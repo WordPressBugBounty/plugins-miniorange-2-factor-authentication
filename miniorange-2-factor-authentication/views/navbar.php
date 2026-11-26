@@ -75,7 +75,7 @@ if ( $mo2f_current_date_timestamp <= $mo2f_banner_start_timestamp && ( $mo2f_use
 	echo '<span class="mo2f-plugin-name" style="flex:1 1 240px;min-width:220px;">Two-Factor Authentication</span>';
 	echo '</div>';
 	echo '</div>';
-if ( ( current_user_can( 'manage_options' ) && get_site_option( 'mo_wpns_2fa_with_network_security' ) ) || get_site_option( 'mo2f_is_old_customer' ) ) {
+if ( current_user_can( 'manage_options' ) && ( get_site_option( 'mo_wpns_2fa_with_network_security' ) || get_site_option( 'mo2f_is_old_customer' ) ) ) {
 			update_site_option( 'mo2f_is_old_customer', 1 );
 
 			echo '	<form id="mo_wpns_2fa_with_network_security" method="post" action="">

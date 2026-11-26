@@ -211,11 +211,11 @@ if ( ! class_exists( 'FeedbackHandler' ) ) {
 				$error = new WP_Error();
 				$error->add( 'empty_username', '<strong>' . __( 'ERROR', 'miniorange-2-factor-authentication' ) . '</strong>: ' . __( 'Invalid Request.', 'miniorange-2-factor-authentication' ) );
 			} else {
-				$plugin_root_path = dirname( plugin_dir_path( __FILE__ ) );
-				$debug_log_path   = $plugin_root_path . DIRECTORY_SEPARATOR . 'logs';
-				$file_name        = 'miniorange_2FA_plugin_debug_log.php';
-				$status           = file_exists( $debug_log_path . DIRECTORY_SEPARATOR . $file_name );
-				$file_system      = new Mo2f_Filesystem();
+				$upload_dir     = wp_upload_dir();
+				$debug_log_path = trailingslashit( $upload_dir['basedir'] ) . 'miniorange-2-factor-authentication' . DIRECTORY_SEPARATOR . 'logs';
+				$file_name      = 'miniorange_2FA_plugin_debug_log.php';
+				$status         = empty( $upload_dir['error'] ) && file_exists( $debug_log_path . DIRECTORY_SEPARATOR . $file_name );
+				$file_system    = new Mo2f_Filesystem();
 				if ( $status ) {
 					header( 'Pragma: public' );
 					header( 'Expires: 0' );

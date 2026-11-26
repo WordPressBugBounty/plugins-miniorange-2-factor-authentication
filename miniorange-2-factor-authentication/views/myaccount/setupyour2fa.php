@@ -14,8 +14,32 @@ use TwoFA\Helper\MoWpnsMessages;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
+$mo2f_optin_handler  = new \TwoFA\Handler\Mo2f_Main_Handler();
+$mo2f_optin_user     = wp_get_current_user();
+$mo2f_optin_allowed  = (int) get_site_option( 'mo2f_allow_user_optin' ) === 1;
+$mo2f_optin_required = $mo2f_optin_handler->mo2f_is_twofa_required_for_user( $mo2f_optin_user );
+$mo2f_optout_result  = isset( $_GET['mo2f_optout'] ) ? sanitize_key( wp_unslash( $_GET['mo2f_optout'] ) ) : ''; //phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag.
 ?>
 <div>
+	<?php if ( 'done' === $mo2f_optout_result ) : ?>
+		<div class="mo2f-optin-msg" style="margin:0 0 16px;padding:12px 16px;border:1px solid #d9dde1;border-left:4px solid #00a32a;border-radius:4px;background:#fff;"><p><?php esc_html_e( 'Two-factor authentication has been turned off for your account.', 'miniorange-2-factor-authentication' ); ?></p></div>
+	<?php elseif ( 'denied' === $mo2f_optout_result ) : ?>
+		<div class="mo2f-optin-msg" style="margin:0 0 16px;padding:12px 16px;border:1px solid #d9dde1;border-left:4px solid #d63638;border-radius:4px;background:#fff;"><p><?php esc_html_e( 'Two-factor authentication is required for your account and cannot be turned off.', 'miniorange-2-factor-authentication' ); ?></p></div>
+	<?php endif; ?>
+	<?php if ( $mo2f_optin_allowed && ! $mo2f_optin_required ) : ?>
+		<div class="mo2f-optin-hint" style="margin:0 0 16px;padding:12px 16px;border:1px solid #d9dde1;border-left:4px solid #2271b1;border-radius:4px;background:#fff;">
+			<p>
+			<?php
+			if ( $mo2f_optin_handler->mo2f_user_can_opt_out( $mo2f_optin_user ) ) {
+				esc_html_e( 'You turned on two-factor authentication for your account. It is required every time you log in.', 'miniorange-2-factor-authentication' );
+			} else {
+				esc_html_e( 'Two-factor authentication is optional for your account. Set up a method below to turn it on.', 'miniorange-2-factor-authentication' );
+			}
+			?>
+			</p>
+			<?php echo $mo2f_optin_handler->mo2f_get_optout_form_html( admin_url( 'admin.php?page=mo_2fa_my_account&subpage=setupyour2fa' ) ); //phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped inside the builder. ?>
+		</div>
+	<?php endif; ?>
 	<div class="mo2f-tw-top-content">
 		<div class="mo2f-setup-two-factor-title">
 			<span><?php esc_html_e( 'Setup 2-factor Method for You', 'miniorange-2-factor-authentication' ); ?></span>
@@ -28,7 +52,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<?php
 		}
 		$mo2f_sms_user_count       = $mo2fdb_queries->mo2f_get_specific_method_users_count( MoWpnsConstants::OTP_OVER_SMS );
-		$mo2f_selected_method_abbr = str_replace( ' ', '', MoWpnsConstants::mo2f_convert_method_name( $mo2f_selected_method, 'cap_to_small' ) );
+		$mo2f_selected_method_abbr = MoWpnsConstants::mo2f_get_method_slug( $mo2f_selected_method );
 		if ( $mo2f_is_customer_admin_registered && 0 !== $mo2f_sms_user_count && $mo2f_can_display_admin_features ) {// to do: can show recharge link universal. check.
 			?>
 			<button onclick="window.open('<?php echo esc_url( MoWpnsConstants::RECHARGELINK ); ?>')" class="mo2f-tw-test-button">Add SMS</button>
@@ -86,7 +110,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				echo '<div class="mo2f_auth_methods_table mo2f_auth_methods_grid" role="list">';
 				$mo2f_shown_premium_divider = true;
 			}
-			$mo2f_auth_method_abbr          = str_replace( ' ', '', MoWpnsConstants::mo2f_convert_method_name( $mo2f_auth_method, 'cap_to_small' ) );
+			$mo2f_auth_method_abbr          = MoWpnsConstants::mo2f_get_method_slug( $mo2f_auth_method );
 			$mo2f_auth_method_abbr          = empty( $mo2f_auth_method_abbr ) ? 'NoMethod' : $mo2f_auth_method_abbr;
 			$mo2f_is_auth_method_selected   = ( $mo2f_auth_method === $mo2f_selected_method ? true : false );
 			$mo2f_doc_link                  = isset( $mo2f_two_factor_methods_details[ $mo2f_auth_method ]['doc'] ) ? $mo2f_two_factor_methods_details[ $mo2f_auth_method ]['doc'] : null;

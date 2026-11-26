@@ -21,6 +21,7 @@ use TwoFA\Handler\Mo2f_IP_Blocking_Handler;
 use TwoFA\Handler\Mo2f_Logger;
 use TwoFA\Handler\Mo2f_VLS;
 use TwoFA\Handler\Mo2f_Main_Handler;
+use TwoFA\Handler\Mo2f_Setup_Shortcode;
 use TwoFA\Handler\Mo2f_Whitelabelling;
 use TwoFA\Handler\Twofa\Miniorange_Authentication;
 use TwoFA\Helper\MocURL;
@@ -72,6 +73,7 @@ if ( ! class_exists( 'Mo2fInit' ) ) {
 			Mo2f_Admin_Action_Handler::instance();
 			Mo2f_Advance_Settings_Handler::instance();
 			LoginHandler::instance();
+			Mo2f_Setup_Shortcode::instance();
 			Mo2f_Digest_Handler::instance();
 			Mo2f_Captcha_Handler::instance();
 			if ( file_exists( $mo2f_dir_name . 'handler' . DIRECTORY_SEPARATOR . 'class-mo2f-all-inclusive-premium-settings.php' ) ) {

@@ -68,7 +68,7 @@ if ( ! class_exists( 'Miniorange_Authentication' ) ) {
 			add_action( 'admin_init', array( $this, 'mo2f_auth_save_settings' ) );
 			add_action( 'plugins_loaded', array( $this, 'mo2f_update_db_check' ) );
 			$is_lv_needed = apply_filters( 'mo2f_is_lv_needed', false );
-			if ( ( ! $is_lv_needed || get_site_option( 'mo2fa_lk' ) ) && (int) ( MoWpnsUtility::get_mo2f_db_option( 'mo2f_activate_plugin', 'site_option' ) ) === 1 ) {
+			if ( ( ! $is_lv_needed || get_site_option( 'mo2fa_lk' ) ) && ( (int) ( MoWpnsUtility::get_mo2f_db_option( 'mo2f_activate_plugin', 'site_option' ) ) === 1 || (int) get_site_option( 'mo2f_allow_user_optin' ) === 1 ) ) {
 				$pass2fa_login = new Miniorange_Password_2Factor_Login();
 				// for shortcode addon.
 				add_action( 'login_form', array( $pass2fa_login, 'mo_2_factor_pass2login_show_wp_login_form' ), 10 );
@@ -221,6 +221,10 @@ if ( ! class_exists( 'Miniorange_Authentication' ) ) {
 			if ( $current_db_version < MoWpnsConstants::DB_VERSION ) {
 				update_site_option( 'mo2f_dbversion', MoWpnsConstants::DB_VERSION );
 				$mo2fdb_queries->generate_tables();
+			}
+			if ( ! get_site_option( 'mo2f_ga_qrcode_meta_purged' ) ) {
+				delete_metadata( 'user', 0, 'mo2f_ga_qrCode', '', true );
+				update_site_option( 'mo2f_ga_qrcode_meta_purged', 1 );
 			}
 			if ( MO2F_IS_ONPREM ) {
 				$twofactordb = new Mo2fDB();

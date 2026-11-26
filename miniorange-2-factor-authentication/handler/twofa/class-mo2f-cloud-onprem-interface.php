@@ -201,17 +201,6 @@ if ( ! class_exists( 'MO2f_Cloud_Onprem_Interface' ) ) {
 		}
 
 		/**
-		 * Google Authenticator setup parameters
-		 *
-		 * @param object $user wp user.
-		 * @param string $session_id session id.
-		 * @return void
-		 */
-		public function mo2f_google_auth_setup( $user, $session_id ) {
-			$this->class_object->mo2f_gauth_setup( $user, $session_id );
-		}
-
-		/**
 		 * Login flow for push notifications and email verification
 		 *
 		 * @param object $current_user Current user.

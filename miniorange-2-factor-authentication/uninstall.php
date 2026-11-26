@@ -20,6 +20,7 @@ if ( isset( $mo2f_value ) || ! empty( $mo2f_value ) ) {
 	delete_site_option( 'mo2f_email' );
 }
 delete_site_option( 'mo2f_activate_plugin' );
+delete_site_option( 'mo2f_allow_user_optin' );
 delete_site_option( 'mo2f_multi_factor_authentication' );
 delete_site_option( 'mo_wpns_transactionId' );
 delete_site_option( 'mo_wpns_registration_status' );
@@ -124,7 +125,9 @@ $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->base_prefix}mo2f_network_email_sent_
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->base_prefix}mo2f_network_transactions" ); //phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.NoCaching -- Ignoring complex schema change query as it is used for tablename. 
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->base_prefix}mo2f_network_whitelisted_ips" ); //phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.NoCaching -- Ignoring complex schema change query as it is used for tablename. 
 delete_site_option( 'mo2f_dbversion' );
+delete_site_option( 'mo2f_ga_qrcode_meta_purged' );
 delete_site_option( 'mo_2fa_pnp' );
+delete_site_option( 'mo2f_conflicting_2fa_notice_dismissed' );
 
 if ( ! is_multisite() ) {
 	delete_site_option( 'user_phone' );

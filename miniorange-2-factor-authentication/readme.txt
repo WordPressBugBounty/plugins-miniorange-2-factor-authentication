@@ -1,341 +1,261 @@
-=== Two-Factor Authentication (2FA) – Passkey & Google Authenticator ===
+=== 2FA (Two-factor authentication) for WP - Google Authenticator & Passkey ===
 Contributors: twofactor, twofactorauthentication, hsn97, cyberlord92
-Tags: 2fa, two-factor-authentication, mfa, passkey, security
+Tags: 2fa, two factor authentication, authenticator, 2-factor authentication, google authenticator
 Requires at least: 5.3.0
 Tested up to: 7.1
-Requires PHP: 5.3.0
-Stable tag: 6.7.0
+Requires PHP: 7.0
+Stable tag: 6.7.1
 License: Expat
 License URI: https://plugins.miniorange.com/mit-license
 
-Free 2FA plugin for unlimited users with Passkey, Google Authenticator, Email/SMS OTP, Push Notification & passwordless login.
+WordPress two-factor (2FA) authentication with Google Authenticator, Passkey, Email/SMS OTP, Push Notification. Free for unlimited users.
 
 == Description ==
 
-### 2FA (Two-Factor Authentication) for WP
+### WordPress 2FA: The Complete Two-Factor Authentication Plugin
 
-WordPress websites are frequently targeted by brute force attacks, credential stuffing attacks, phishing attempts, and unauthorized login attempts. Passwords alone are no longer sufficient to protect administrator accounts, customer accounts, and sensitive website data. **Which is exactly why 2FA has become essential.**
+**WordPress 2FA in minutes: miniOrange 2FA adds two-factor authentication to your login page.** After entering a password, each user confirms it's really them with a second step: a passkey, a 6-digit code from Google Authenticator, or a one-time passcode (OTP) sent by email, SMS, or WhatsApp. A leaked, guessed, or phished password is no longer enough to get in.
 
-### What's New in 6.7.0
+The plugin is free for unlimited users. It works with WooCommerce, Elementor, Ultimate Member, and custom login forms, and lets you enforce 2-factor authentication for every user or only for selected roles. Use it as simple 2FA, or combine several methods for full multi-factor authentication (MFA).
 
-- **Minor security fixes.**
-- **Custom Login URL (Premium)** — change wp-login.php to a custom slug, with a built-in check so a bad slug can't lock you out.
-- **Country/Region (Geo) Blocking (Premium)** — block or allow logins by visitor country.
-- **Slack Alerts (Premium)** — webhook notifications on successful/failed logins, IP blocks, geo-blocked visitors, and 2FA resets.
-- **Limit Login Attempts (automatic brute-force lockout)** — blocks an IP after too many failed login attempts in a configurable window, for a configurable duration.
-- **CIDR notation for IP Range Blocking** — block whole network ranges (e.g. 192.168.1.0/24), alongside the existing start-end format.
-- **Gravity Forms registration integration**, alongside WooCommerce, User Registration, Ultimate Member, and Registration Magic.
-- Multiple security hardening fixes: corrected session-expiry and clock-drift handling, added missing rate limiting on self-service account recovery, and closed a TOTP replay gap.
-- **Network Security tab** — a new home for site-hardening settings:
-  - **Website Hardening** — Security Headers, Force HTTPS, Hide WordPress Version, Disable Directory Listing, and Block Code Execution in Uploads, each a simple on/off toggle.
-  - **Trusted Reverse Proxy / CDN IPs** — for sites behind Cloudflare or a load balancer, so IP Blocking and Automatic Lockout read the real visitor IP instead of the proxy's.
-  - **Mixed Content Detection (Premium, All-Inclusive)** — scans your site for HTTP resources on an HTTPS page.
-- **Emergency 2FA kill switch** — a `wp-config.php` constant to disable 2FA enforcement site-wide if you're ever locked out without admin access to undo a setting.
-- **Encrypted Google Authenticator secrets** — GA secrets are now encrypted at rest instead of stored in plain text.
-- Fixed a login-filter priority conflict that could let other security/membership plugins interfere with 2FA enforcement, and fixed a dead AJAX login code path.
-- Fixed a race condition in the failed-login attempt counter, added defensive guards around OTP timing and JSON decoding, and fixed a fatal error in the Duo Security integration.
-- Scoped IP Blocking checks to login and XML-RPC requests instead of running on every page load.
-- Fixed several untranslatable strings on the 2FA OTP challenge popup.
-- Fixed a fatal error on sites where another plugin/theme already declared `mo2f_mail_tem()`.
+### What's New in 6.7.1
 
----
+- **Minor security fixes.** Recommended update.
+- **Let users turn on 2FA for themselves** — a new Access Rules option lets users whose role isn't required to use 2FA set it up (and turn it off) on their own.
+- **Front-end 2FA setup** — new `[mo2f_2fa_setup]` shortcode and a "Two-factor authentication" tab in the WooCommerce My Account page, so customers can set up 2FA without visiting wp-admin.
+- The Authenticator App secret key is now always shown next to the QR code with a Copy button, and new keys are longer (160-bit).
+- Copy and Print buttons for backup codes after 2FA setup.
+- The user profile now shows which 2FA method is active, with a "Change method" button.
+- One-time code autofill support on the login code boxes.
+- Administrators are warned when another two-factor plugin is active at the same time.
+- If email delivery through miniOrange fails, OTP emails now fall back to WordPress mail.
+- Fixed an "[object Object]" message shown instead of a proper wait message when an account is temporarily locked out during Authenticator App setup or login.
+- Account lockout during login is now shown as a dedicated page instead of a message inside the login popup.
+- Added a fallback message if the Authenticator App QR code can't be generated or displayed, so the secret key is still reachable.
+- OTP input fields now bring up a numeric keypad on mobile.
+- Renamed "Google Authenticator" to "Authenticator App" in a few places — the method also works with Authy, Microsoft Authenticator, and others.
+- Fixed the Debug Logs Download and Delete actions looking in the wrong folder, so they always reported "file not found" even though the log existed.
+- Added more detailed debug logging across the Authenticator App setup/login flow for easier troubleshooting.
 
-### Also in recent releases
+### Quick Links
 
-- **Disable XML-RPC** — close off xmlrpc.php, a common brute-force and DDoS-amplification target, on sites that don't need it.
-- **CAPTCHA on the login screen** — add Google reCAPTCHA v2 or Cloudflare Turnstile to wp-login.php to slow down automated brute-force login attempts.
-- **Activity Digest email** — an optional daily/weekly summary of new logins, failed login attempts, and **2FA** resets.
-- **Unlimited users on the free plan** — no user cap, no per-seat charge.
-- **Passkey (WebAuthn/FIDO2) — free** — passwordless **2FA** with Face ID, Touch ID, Windows Hello, or a hardware security key.
-- **Push Notification 2FA (Premium)** — approve the login from your phone with one tap, no code to type.
+<a href="https://plugins.miniorange.com/2-factor-authentication-for-wordpress-wp-2fa" target="_blank">Official Website</a> | <a href="https://plugins.miniorange.com/wordpress-two-factor-authentication-setup-guides" target="_blank">Setup Guides</a> | <a href="https://plugins.miniorange.com/2-factor-authentication-for-wordpress-wp-2fa#pricing" target="_blank">Plans & Pricing</a> | <a href="https://plugins.miniorange.com/2-factor-authentication-for-wordpress-wp-2fa#contact-form#demo-form" target="_blank">Book a Demo</a>
 
-The miniOrange **2-Factor Authentication** plugin adds an additional layer of security to WordPress logins by requiring users to verify their identity using a second authentication factor. Even if a password is compromised, unauthorized users cannot access accounts without completing the **2FA** verification process.
+### Watch: WordPress 2FA Plugin Explained in Minutes
 
-The **2FA** plugin supports multiple **Two-Factor Authentication (2FA)** and **Multi-Factor Authentication (MFA)** methods, including **Google Authenticator**, **Microsoft Authenticator**, **Authy**, **Passkey**, **Email OTP**, **SMS OTP**, **WhatsApp OTP**, **Telegram OTP**, **Push Notification**, backup codes, security questions, and hardware token authentication.
-
-Whether you manage a **WooCommerce** store, membership website, LMS platform, enterprise portal, educational institution, government website, or agency-managed environment, **2FA** helps secure user accounts and reduce the risk of account compromise.
-
-The **free** plan supports **unlimited users** with Google Authenticator (TOTP), **Passkey**, Email OTP, and Security Questions. **Premium** adds more 2FA methods (SMS OTP, WhatsApp OTP, **Push Notification**, email verification link, and more), enforcement policies, trusted devices, multisite support, custom branding, and more.
-
----
-
-### Why Use 2FA (Two-Factor Authentication)?
-
-**Protect Administrator Accounts**
-Administrator accounts are the primary target of attackers. **2FA** ensures that only verified users can access administrative dashboards.
-
-**Prevent Unauthorized Access**
-Even if passwords are stolen through phishing attacks or data breaches, additional **authentication** requirements help prevent unauthorized access.
-
-**Improve Login Security**
-**MFA** strengthens login security by combining passwords with additional verification methods.
-
-**Reduce Account Takeover Risks**
-**Multi-factor authentication** significantly reduces the likelihood of successful account takeover attempts.
-
-**Secure WooCommerce Customer Accounts**
-Protect customer profiles, order information, payment details, and store management accounts using **WooCommerce Two-Factor Authentication (2FA)**.
-
-Quick Links:
-[Setup Guide](https://plugins.miniorange.com/step-by-step-guide-for-wordpress-2-factor-authentication) |
-[Features](https://plugins.miniorange.com/2-factor-authentication-for-wordpress-wp-2fa) |
-[Pricing Plans](https://plugins.miniorange.com/2-factor-authentication-for-wordpress-wp-2fa#pricing) |
-[Support](https://faq.miniorange.com/)
-
-### 2FA Plugin Explained in Minutes
-
+A quick overview of how this plugin adds two factor authentication to your WordPress login, and what it can do for your site.
 [youtube https://youtu.be/rE-awZZt13Q]
 
----
+### Key features of the WordPress 2FA plugin
 
-### Passkey 2FA — Free
+* **Passkeys (Free)** – users sign in with Face ID, Touch ID, Windows Hello, Android biometrics, or a hardware security key. Passkeys are phishing-resistant and verified on your own site, with no external calls.
+* **Google Authenticator (Free)** – time-based 6-digit codes from the Google Authenticator app. Microsoft Authenticator, Authy, and LastPass Authenticator are supported on Premium.
+* **Email OTP, security questions and backup codes (Free)** – simple options for users who don't want an authenticator app, plus a way back in if a phone is lost.
+* **SMS, WhatsApp and Telegram OTP (Premium)** – one-time codes delivered to the user's phone, with support for a custom SMS gateway.
+* **Push notification and hardware tokens (Premium)** – approve a login with one tap, or use a dedicated hardware token.
+* **Passwordless login (Free)** – sign in with a passkey, a magic link, or a one-time code instead of a password.
+* **Role-based 2FA policies (Free)** – require 2FA for all users or selected roles, set grace periods, and force setup at next login.
+* **WooCommerce 2FA (Free)** – protect store staff and customer accounts on WooCommerce login and account pages.
+* **Login security (Free)** – limit login attempts, CAPTCHA, custom login URL, geo-blocking, IP blocking, and an option to disable XML-RPC.
+* **Login reports and alerts (Free)** – recent logins, IP alerts, Slack notifications and an activity digest email. Advanced reporting is available on Premium.
+* **Built for teams and agencies (Premium)** – trusted devices, custom branding and white-labelling, multisite support and advanced reporting.
 
-**Passkey** replaces the password with a cryptographic key stored on the user's device. Nothing is typed, so nothing can be phished — making Passkey one of the strongest **2FA** methods available today, and it's free in this plugin.
+### Free passkey login
 
-- Register a **Passkey** from the user profile in seconds
-- Works with Face ID, Touch ID, Windows Hello, and Android biometrics
-- Works with hardware security keys such as YubiKey, Titan, and SoloKey
-- Use **Passkey** as passwordless login or as the second **2FA** step
-- Multiple passkeys per user, with backup codes as fallback
-- No external calls — **Passkey** verification happens entirely on your own site
+Many 2FA plugins limit free users or keep their strongest methods behind an upgrade. Here, passkeys and Google Authenticator are free for every user.
+A passkey is stored on the user's device and only works on your domain, so it can't be entered on a fake login page or leaked in a data breach. Users register a passkey from their profile, then log in with a fingerprint, face scan or security key. Each user can register several passkeys, with backup codes as a fallback. Passkeys can be used as the second step after a password, or for fully passwordless login.
 
----
+### Google Authenticator for WordPress
 
-### Push Notification 2FA — Premium
+Google Authenticator is familiar to most users and works offline. Users scan a QR code in the app and enter the 6-digit code to confirm. From then on, each login asks for the current code.
+Google Authenticator runs entirely on your site, with no calls to external services. Authenticator secrets are stored encrypted, and each code is accepted only once, so a code that has been seen or intercepted can't be reused.
 
-**Push Notification 2FA** sends a login approval request directly to the user's phone. They tap Approve and the login completes — no six-digit code, no SMS delay, no copy-paste. It's one of the fastest **2FA** methods for teams that log in many times a day.
+### Designed for a smooth 2FA rollout
 
----
+Rolling out 2-factor authentication shouldn't create a flood of support tickets. The plugin is built around how sites actually adopt 2FA:
 
-### 2FA Core Features
+1. A setup wizard guides you through choosing and testing your first method.
+2. Require 2FA for administrators and editors first, with a grace period for each role.
+3. When the grace period ends, choose whether to enforce setup or block the login.
+4. Extend 2FA to more roles when you're ready.
 
-miniOrange provides comprehensive **2FA (Two-Factor Authentication)** and **Multi-Factor Authentication (MFA)** capabilities for websites of all sizes.
+If a user loses their phone, they can sign in with a backup code or the email verification recovery option, and administrators can reset any user's 2FA from the dashboard. On Premium, trusted devices reduce how often users are asked for a code.
 
----
+### Two-factor authentication for WooCommerce stores
 
-### Google Authenticator and OTP Authentication for 2FA
+Shop manager accounts can see orders, issue refunds and change prices, so they're the accounts most worth protecting. WooCommerce 2FA is free. The Quick Setup screen includes a "Protect Staff, Not Shoppers" preset that turns on 2FA for Administrator, Editor, Author and Shop Manager while leaving customers out, so checkout works exactly as before. You can add customers at any time.
 
-Secure WordPress logins using multiple **2FA** authentication methods:
+### Integrations: WooCommerce, Elementor, Ultimate Member and more
 
-- **Google Authenticator** (TOTP-based 2FA)
-- **Passkey** Authentication (WebAuthn/FIDO2, passwordless & phishing-resistant)
-- **Email OTP** Verification
-- Security Questions (KBA)
-- Backup Codes
-- **Microsoft Authenticator** *(Premium)*
-- **Authy Authenticator** *(Premium)*
-- **LastPass Authenticator** *(Premium)*
-- **SMS OTP** Verification *(Premium)*
-- **WhatsApp OTP** Authentication *(Premium)*
-- **Telegram OTP** Authentication *(Premium)*
-- **Push Notification** Authentication *(Premium)*
-- Email Verification Link *(Premium)*
-- Hardware Token Authentication *(Premium)*
+Two-factor authentication works on the default WordPress login page and on the login forms of the plugins your site already uses. All integrations are included in the free version:
 
----
+* **WooCommerce** – login and My Account pages, for staff and customers
+* **Elementor** – login forms built with Elementor
+* **Ultimate Member** – member login pages
+* **BuddyPress** – community site logins
+* **Theme My Login** – themed login pages
+* **LoginPress** – customized login pages
+* **Gravity Forms** – integration added in version 6.6.0
+* **Slack** – alerts for login and security events
+* **Custom login forms** – theme and custom-built login pages
+* **Multisite (Premium)** – 2FA across a WordPress multisite network
 
-### 2FA / MFA Policies and User Authentication
+The 2FA plugin is used by WooCommerce stores, membership websites, LMS platforms, enterprise portals, educational institutions, government websites and agencies managing client sites.
 
-- Enforce **2FA** for all users
-- Role-based **authentication** policies
-- User-specific **MFA** settings
-- Trusted device support
-- Grace period configuration
-- Backup authentication methods
-- Force **2FA** setup on login
+### Login security included
 
----
+2FA protects against stolen passwords. These features, all included in the free version, reduce the attacks that reach your login page in the first place:
 
-### 2FA (Two-Factor Authentication) for WooCommerce
-
-Protect WooCommerce stores with enhanced login **security** and customer account protection.
-
-- Secure customer accounts with **WooCommerce 2FA**
-- Protect store managers and administrators
-- Improve customer **WooCommerce login security**
-- Compatible with WooCommerce login and account pages
-
----
-
-### Passwordless 2FA Login
-
-Allow users to securely access WordPress without traditional passwords.
-
-- **Passkey** passwordless login
-- Magic Link Login
-- OTP Login (without password)
-- Email Verification Login
-
----
-
-### Login Security and Account Protection
-
-Improve overall **login security** using advanced **2FA** controls.
-
-- Secure user verification
-- Trusted device management
-- Backup authentication options
-- Account recovery methods
-- Strong access control policies
-- Login reports & IP alerts
-- Custom redirects after login
-- Custom SMS gateway integration *(Premium)*
-- Custom branding & white labeling *(Premium)*
-- Multisite support *(Premium)*
-
----
-
-### Works with Popular Plugins
-
-Compatible with:
-- WooCommerce
-- Elementor
-- Ultimate Member
-- BuddyPress
-- Theme My Login
-- LoginPress
-- Custom login forms
-
----
+* Limit login attempts, with IP lockout after repeated failures
+* Rate limiting of failed 2FA codes for each account
+* CAPTCHA on the login form
+* Custom login URL and option to disable XML-RPC
+* Geo-blocking and IP/CIDR range blocking
+* Custom redirects after login
+* Network Security tab and an emergency kill switch
 
 ### Free vs Premium
 
-**Free** — unlimited users, **Passkey**, **Google Authenticator** (and other TOTP apps), **Email OTP**, backup codes, security questions, role-based **2FA**, **WooCommerce 2FA**, passwordless login.
+**Free**
 
-**Premium** — **Push Notification 2FA**, **SMS OTP**, **WhatsApp OTP**, **Telegram OTP**, hardware tokens, trusted devices, custom SMS gateway, custom branding & white-labelling, multisite **2FA**, advanced reporting.
+* Unlimited users
+* Passkey (WebAuthn/FIDO2)
+* Google Authenticator
+* Email OTP
+* Security questions
+* Backup codes
+* Passwordless login (passkey, magic link, OTP login)
+* Role-based 2FA policies, grace periods and setup wizard
+* WooCommerce 2FA and "Protect Staff, Not Shoppers" preset
+* Integrations with Elementor, Ultimate Member, BuddyPress, Theme My Login, LoginPress and Gravity Forms
+* Login security: limit login attempts, CAPTCHA, custom login URL, geo-blocking, IP blocking
+* Login reports, IP alerts and Slack notifications
 
----
+**Premium**
 
-### External Services
+* Everything in Free
+* Microsoft Authenticator, Authy and LastPass Authenticator
+* SMS OTP, WhatsApp OTP and Telegram OTP
+* Push Notification
+* Hardware tokens
+* Email verification link
+* Trusted devices
+* Custom SMS gateway
+* Custom branding and white-labelling
+* Multisite 2FA
+* Advanced reporting
 
-Some **2FA** methods require communication with miniOrange services to send or verify OTP, SMS, email, push, or account-related requests. These services are used only when you configure or use the related **2FA** method.
+[Compare plans and pricing](https://plugins.miniorange.com/2-factor-authentication-for-wordpress-wp-2fa#pricing)
 
-**Passkey** and **Google Authenticator** (TOTP) are verified entirely on your own site and make no external calls.
+### Need help?
 
-Service links:
-[miniOrange Terms](https://www.miniorange.com/usecases/miniOrange_User_Agreement.pdf) |
-[miniOrange Privacy Policy](https://www.miniorange.com/privacypolicy)
+Ask in the [support forum](https://wordpress.org/support/plugin/miniorange-2-factor-authentication/), where our team responds quickly. For private or enterprise questions, email **mfasupport@xecurify.com** or use the Contact Support button inside the plugin.
 
----
+* [Step-by-step setup guide](https://plugins.miniorange.com/step-by-step-guide-for-wordpress-2-factor-authentication)
+* [Knowledge base and FAQs](https://faq.miniorange.com/)
 
-### Other Plugins by miniOrange
+### External services
 
-**[Secure MCP Server](https://wordpress.org/plugins/miniorange-secure-mcp-server/)** — Turn your WordPress site into a secured MCP (Model Context Protocol) server, so AI agents and assistants can connect to it with proper authentication and access control instead of standing wide open.
+Passkeys and authenticator apps such as Google Authenticator run entirely on your website. They make no external calls, and no data is sent to miniOrange when users log in with these methods.
+When an administrator configures or a user uses SMS, WhatsApp, Telegram, email delivery through miniOrange, or Push Notification, the plugin connects to miniOrange's services to send or verify the one-time code or login request. These services are used only for the 2FA method that requires them.
 
----
+* Terms of Use: https://www.miniorange.com/usecases/miniOrange_User_Agreement.pdf
+* Privacy Policy: https://www.miniorange.com/privacypolicy
 
 == Installation ==
 
-= Install and Configure 2FA =
-
-**Step 1: Install the 2FA Plugin**
-
-1. Go to Plugins → Add New
-2. Search for **miniOrange 2FA** or **Two Factor Authentication**
-3. Click Install and then Activate the plugin
-4. Navigate to the miniOrange **2FA** settings page from the WordPress dashboard
-
-**Step 2: Configure Google Authenticator or OTP Authentication**
-
-5. Select your preferred **2FA** method — **Google Authenticator**, **Microsoft Authenticator**, **Email OTP**, **SMS OTP**, **WhatsApp OTP**, or **Telegram OTP**
-6. Complete the verification process and configure your **two-factor authentication** settings
-7. Test your **WordPress Two-Factor Authentication** setup
-
-**Step 3: Configure WordPress MFA Policies**
-
-8. Enable **Multi-Factor Authentication** for administrators, editors, customers, or other WordPress user roles
-9. Configure role-based **authentication** policies, trusted devices, and backup **2FA** methods
-10. Enforce **WordPress 2FA** policies across your website
-
-**Step 4: Configure WooCommerce Two-Factor Authentication** *(optional)*
-
-11. Protect WooCommerce customers, store managers, and administrators with additional **2FA** verification
-12. Enable **passwordless login** (Magic Link, Email Verification, or OTP Login) if needed
-
----
+1. In your WordPress dashboard, go to **Plugins > Add New**, search for "miniOrange 2FA" or "Two Factor Authentication", click **Install Now**, then **Activate**.
+2. Open the miniOrange 2FA settings page from the dashboard.
+3. Follow the setup wizard to choose a method, such as Passkey, Google Authenticator or Email OTP, and test it on your own account.
+4. Choose which roles must use 2FA, set grace periods and backup methods, then turn on enforcement.
+5. Optional: set up WooCommerce 2FA and passwordless login (Magic Link or OTP Login).
 
 == Frequently Asked Questions ==
 
-= What is WordPress Two-Factor Authentication? =
-**WordPress Two-Factor Authentication (2FA)** is a login security mechanism that requires users to provide two forms of identity verification before access is granted. The miniOrange **2FA** plugin integrates **multi-factor authentication** directly into the WordPress login process, supporting **Passkey**, **Google Authenticator**, **Email OTP**, **SMS OTP**, **WhatsApp OTP**, **Telegram OTP**, and more.
-
-= Does this plugin support Google Authenticator? =
-Yes. The plugin fully supports **Google Authenticator** and all TOTP-based authenticator apps, including **Microsoft Authenticator**, **Authy**, and **LastPass Authenticator**.
-
-= Does this 2FA plugin support Microsoft Authenticator? =
-Yes. The plugin supports **Microsoft Authenticator** and any TOTP-compatible authenticator app for **WordPress two-factor authentication**.
-
-= Can I enforce 2FA for all users? =
-You can choose which roles should require **2FA** and which accounts must complete setup. The **free** plan supports **unlimited users** completing setup with Google Authenticator, Passkey, Email OTP, or Security Questions. **Premium** adds more 2FA methods along with trusted devices, stronger enforcement, and multisite support.
-
-= Does this plugin limit login attempts? =
-Yes. Under **Network Security > Limit Login Attempts**, you can block an IP address after a configurable number of failed login attempts within a configurable time window, for a configurable duration -- the same protection offered by dedicated "limit login attempts" plugins. Separately, failed **2FA** code attempts are rate-limited per account, independent of the IP-based lockout.
-
-= Help, I'm locked out of my site by 2FA! =
-If you still have FTP or hosting file-manager access to your site, open `wp-config.php` and add `define( 'MO2F_DISABLE_2FA_ENFORCEMENT', true );` above the line that says `/* That's all, stop editing! */`. This immediately disables 2FA/magic-link enforcement for every user, so you can log in with just your username and password. A warning banner appears in wp-admin for as long as this is set, as a reminder to remove the line again once you've sorted out your account.
-
-= Does this plugin support Passkey login? =
-Yes. **Passkey** authentication is available in the **free** version, letting users sign in using device biometrics (fingerprint, face recognition) or security keys based on the WebAuthn/FIDO2 standard. It provides a fast, passwordless, and phishing-resistant **2FA** experience.
-
-= Does this plugin support Push Notification authentication? =
-Yes, as a **premium** **2FA** method. Users simply approve or deny a **push notification** sent to their registered mobile device to complete login, without manually entering an OTP.
-
-= Can I enable 2FA for administrators only? =
-Yes. The plugin supports role-based **authentication** policies, allowing you to enforce **2FA** exclusively for administrators, editors, or any specific WordPress user role.
+= What is two-factor authentication in WordPress? =
+Two-factor authentication (2FA) adds a second check after the password. Users verify their identity with something they have, such as a phone or security key, or something they are, such as a fingerprint. Someone who only knows the password can't log in.
 
 = How do I add 2FA to WordPress? =
-Install and activate this plugin, open the miniOrange **2FA** dashboard, choose which users or roles should use **two-factor authentication**, and select a method (**Google Authenticator**, **Email OTP**, **SMS OTP**, and more). The built-in setup wizard walks you through each configuration step.
+Install and activate the plugin, then follow the setup wizard. Choose a method, test it on your own account, and select the users or roles that must use 2FA.
 
-= Is WordPress 2FA free with this plugin? =
-Yes. The free plan supports **unlimited users** with Google Authenticator, Passkey, Email OTP, and Security Questions. **Premium** unlocks more 2FA methods (SMS, WhatsApp, Push Notification, email verification link, and more) plus trusted devices, custom branding, multisite support, and other advanced **authentication** options.
+= Is this WordPress 2FA plugin free? =
+Yes. The free plan covers unlimited users with Passkey, Google Authenticator, Email OTP, security questions, backup codes, role-based policies, WooCommerce 2FA, and passwordless login. Premium adds SMS, WhatsApp, Telegram, push notifications, trusted devices, custom branding, and multisite support.
 
-= Does this plugin support WooCommerce Two-Factor Authentication? =
-Yes. You can protect **WooCommerce** login and related flows so customers and shop staff complete **2FA** verification wherever you enable it. Full **WooCommerce Two-Factor Authentication** is supported.
+= Does it support Google Authenticator? =
+Yes, for free. Users scan a QR code with the Google Authenticator app and enter the 6-digit code when they log in.
 
-= Does this plugin support WhatsApp OTP Authentication? =
-Yes. **WhatsApp OTP authentication** is available as a premium **2FA** method. Users receive a one-time password via WhatsApp to complete the **two-factor authentication** process.
+= Does it support Microsoft Authenticator, Authy, or LastPass Authenticator? =
+Yes. These apps are supported on Premium.
 
-= Does this 2FA plugin support Passwordless Login? =
-Yes. The plugin supports **passwordless login** for WordPress, including Magic Link Login, **Email OTP** login, and other verification-based login flows that do not require a traditional password.
+= Does it support passkey login? =
+Yes, for free. Passkeys use the WebAuthn/FIDO2 standard, so users can sign in with biometrics or a security key, with or without a password.
 
-= What is the difference between Two-Factor Authentication and Multi-Factor Authentication? =
-**Two-Factor Authentication (2FA)** uses exactly two verification factors: typically a password plus one additional factor. **Multi-Factor Authentication (MFA)** uses two or more factors and is a broader term. The miniOrange plugin supports both **2FA** and **MFA** configurations for WordPress.
+= Can I require 2FA only for administrators? =
+Yes, for free. Role-based policies let you require 2FA for administrators only, for any other role, or for all users.
 
-= What if I get locked out? =
-You can use backup codes, the email verification recovery option, or disable the plugin via FTP to regain access.
+= Can I require 2FA for WooCommerce staff without affecting checkout? =
+Yes, for free. The "Protect Staff, Not Shoppers" preset on the Quick Setup screen turns on 2FA for Administrator, Editor, Author, and Shop Manager and leaves customers out. You can add customers manually.
+
+= Does it support SMS, WhatsApp or Telegram OTP? =
+Yes, on Premium. Users receive a one-time code by SMS, WhatsApp or Telegram to complete login.
+
+= Does it support Push Notification authentication? =
+Yes, on Premium. Users approve or deny the login request on their registered phone, with no code to type.
+
+= Does it support passwordless login? =
+Yes, for free. Users can sign in with a passkey, a magic link or a one-time code instead of a password.
+
+= Does this plugin limit login attempts? =
+Yes, for free. Under Network Security > Limit Login Attempts, you can block an IP after a set number of failed attempts within a time window. Failed 2FA codes are also rate-limited for each account.
+
+= What is the difference between 2FA and MFA? =
+2FA uses exactly two factors, usually a password plus one more. Multi-factor authentication (MFA) uses two or more. The plugin supports both.
 
 = Is my 2FA data sent to miniOrange's servers? =
-Not for every method. **Passkey (WebAuthn/FIDO2)** and the **Authenticator app (TOTP)** are verified entirely on your own site — no data is sent to miniOrange for these two methods. SMS, WhatsApp, Telegram, and Push Notification (Premium methods) route through miniOrange's service, since delivering an SMS, chat message, or push notification requires it.
+Not for Passkey or authenticator apps, which run entirely on your site. SMS, WhatsApp, Telegram and Push Notification use miniOrange's services, because delivering the code requires it.
 
-= How do you handle security vulnerability reports? =
-Every fixed security issue is listed in this plugin's changelog, including the version it shipped in. If you believe you've found a vulnerability, please report it privately to mfasupport@xecurify.com (subject: "Security") rather than disclosing it publicly, so it can be investigated and patched first.
+= I already use a security suite with 2FA. Should I switch? =
+If you need more 2FA methods, role-based enforcement with grace periods, or WooCommerce staff protection, a dedicated 2FA plugin gives you more control. Turn off the 2FA feature in your other plugin so users aren't asked for two codes.
 
-= Can I require 2FA for my WooCommerce staff without slowing down checkout for customers? =
-Yes. The **Quick Setup** screen includes a one-click "Protect Staff, Not Shoppers" preset when WooCommerce is active — it selects Administrator, Editor, Author, and Shop Manager for **2FA**, and leaves the Customer role unchecked so checkout stays frictionless. You can still enable it for customers manually if your store needs that.
+= How do I report a security vulnerability? =
+Email mfasupport@xecurify.com with "Security" in the subject line rather than disclosing it publicly. Fixed security issues are listed in the changelog with the version that resolved them.
 
-= How does miniOrange 2FA compare to Wordfence's built-in two-factor authentication? =
-Wordfence bundles a basic TOTP/Passkey **2FA** option inside its full security suite (firewall, malware scanning, and more). miniOrange is a **2FA** specialist: it supports more methods out of the box (Passkey, Authenticator app, Email OTP, Security Questions free; SMS, WhatsApp, Telegram, Push Notification, and hardware tokens on Premium) without the overhead of a bundled firewall or scanner.
-
-= How does miniOrange 2FA compare to WP 2FA? =
-Both are focused, single-purpose **2FA** plugins. miniOrange supports a wider range of verification methods — including SMS, WhatsApp, Telegram, Push Notification, and hardware tokens on Premium — plus a dedicated WooCommerce "Protect Staff, Not Shoppers" role preset.
-
-= I'm moving away from Solid Security (formerly iThemes Security) or Kadence Security — will this cover what I need? =
-For **two-factor authentication** specifically, yes: role-based enforcement, per-role grace periods with per-role actions (enforce vs. block), backup codes, and account-recovery options are all available without bundling an unrelated site-builder or firewall suite.
-
----
+= I'm locked out because of 2FA. How do I get back in? =
+First, use a backup code or the email verification recovery option. If neither works and you have FTP or file manager access, add the `MO2F_DISABLE_2FA_ENFORCEMENT` constant to `wp-config.php` above the "stop editing" line. This turns off 2FA enforcement for all users, and a banner in wp-admin reminds you to remove the line once you're back in.
 
 == Screenshots ==
-
-1. WordPress Two-Factor (2FA) Authentication Dashboard
-2. Google Authenticator setup as Two-step authentication (2FA)
-3. miniOrange User Account Details
-4. 2-Factor Authentication (2FA) Plugin – Quick Settings
-5. Reset User 2FA configuration from the 2FA Plugin
-6. Custom Email Templates – Whitelabelling with your Brand | WP 2FA
-7. Two-Factor setup for SMS Verification with OTP (WP 2FA Plugin)
-8. Test WP 2FA Plugin
+1. The WordPress 2FA dashboard, where you manage all two factor authentication methods.
+2. Users set up Google Authenticator by scanning a QR code.
+3. miniOrange account details.
+4. Quick settings to require 2FA for selected user roles.
+5. Reset a user's 2FA configuration if they lose their phone.
+6. Custom 2FA email templates with your own branding (Premium).
+7. SMS OTP setup for two-factor authentication (Premium).
+8. Test any 2FA method on your own account before requiring it.
 
 == Changelog ==
+
+= 6.7.1 =
+* Minor security fixes.
+* Feature: Optional setting to let users turn on two-factor authentication for themselves, with a "Turn off" option.
+* Feature: `[mo2f_2fa_setup]` shortcode and WooCommerce My Account "Two-factor authentication" tab for front-end 2FA setup.
+* Feature: Copy and Print buttons for backup codes.
+* Feature: Admin notice when another two-factor plugin is active alongside this one.
+* Improvement: Authenticator App secret key is always shown with a Copy button; new keys are 160-bit.
+* Improvement: User profile shows the active 2FA method with a "Change method" button.
+* Improvement: One-time code autofill support on the login code boxes; backup code option hidden while a lockout is active.
+* Improvement: OTP emails fall back to WordPress mail if delivery through miniOrange fails.
+* Improvement: Dashboard lists the available login methods by name and explains when login reporting is turned off.
+* Fixed: Access Rules role selection could be lost when "Enable 2FA" was toggled just before saving.
+* Fixed: WooCommerce My Account 2FA notice now reflects whether 2FA is already set up.
+* Fixed: Broken Authenticator App icon and Test/Configure buttons on the Setup 2FA page.
+* Fixed: "[object Object]" shown instead of a proper wait message when an account is temporarily locked out during Authenticator App setup or login.
+* Improvement: Account lockout during login is now shown as a dedicated page instead of a message inside the login popup.
+* Improvement: Added a fallback message if the Authenticator App QR code can't be generated or displayed, so the secret key is still reachable.
+* Improvement: OTP input fields now bring up a numeric keypad on mobile.
+* Improvement: Renamed "Google Authenticator" to "Authenticator App" in a few places, since the method also works with Authy, Microsoft Authenticator, and others.
+* Fixed: Debug Logs Download and Delete actions looking in the wrong folder, so they always reported "file not found" even though the log existed.
+* Improvement: Added more detailed debug logging across the Authenticator App setup/login flow for easier troubleshooting.
 
 = 6.7.0 =
 * New: Network Security tab, with Website Hardening (Security Headers, Force HTTPS, Hide WordPress Version, Disable Directory Listing, Block Code Execution in Uploads) and Trusted Reverse Proxy/CDN IP detection for IP Blocking and Automatic Lockout.
@@ -583,6 +503,9 @@ For **two-factor authentication** specifically, yes: role-based enforcement, per
 For older changelog entries, please see the [additional changelog.txt file](https://plugins.svn.wordpress.org/miniorange-2-factor-authentication/trunk/changelog.txt) provided with the plugin.
 
 == Upgrade Notice ==
+
+= 6.7.1 =
+* Minor security fixes, self-service 2FA for users, front-end 2FA setup shortcode and WooCommerce tab, and several Authenticator App improvements. Recommended update.
 
 = 6.7.0 =
 * Adds a Network Security tab (Website Hardening, Trusted Reverse Proxy support), encrypts Google Authenticator secrets at rest, adds an emergency 2FA kill switch, and fixes several login-security and reliability issues. Recommended update.

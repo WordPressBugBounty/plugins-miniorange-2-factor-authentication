@@ -313,10 +313,10 @@ if ( ! class_exists( 'Mo2f_Admin_Action_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_delete_log_file() {
-			$plugin_root_path = dirname( plugin_dir_path( __FILE__ ) );
-			$debug_log_path   = $plugin_root_path . DIRECTORY_SEPARATOR . 'logs';
-			$file_name        = 'miniorange_2FA_plugin_debug_log.php';
-			$status           = file_exists( $debug_log_path . DIRECTORY_SEPARATOR . $file_name );
+			$upload_dir     = wp_upload_dir();
+			$debug_log_path = trailingslashit( $upload_dir['basedir'] ) . 'miniorange-2-factor-authentication' . DIRECTORY_SEPARATOR . 'logs';
+			$file_name      = 'miniorange_2FA_plugin_debug_log.php';
+			$status         = empty( $upload_dir['error'] ) && file_exists( $debug_log_path . DIRECTORY_SEPARATOR . $file_name );
 			if ( $status ) {
 				wp_delete_file( $debug_log_path . DIRECTORY_SEPARATOR . $file_name );
 				wp_send_json_success( __( 'Log file deleted.', 'miniorange-2-factor-authentication' ) );

@@ -259,6 +259,9 @@ if ( ! class_exists( 'Mo2f_Reconfigure_Link' ) ) {
 			delete_user_meta( $user_id, 'mo2f_2FA_method_to_configure' );
 			delete_user_meta( $user_id, 'Security Questions' );
 			delete_user_meta( $user_id, 'mo2f_chat_id' );
+			delete_user_meta( $user_id, 'mo2f_secret_ga' );
+			delete_user_meta( $user_id, 'mo2f_gauth_key' );
+			delete_user_meta( $user_id, 'mo2f_ga_qrCode' );
 			$mo2fdb_queries->mo2f_delete_user_details( $user_id );
 			delete_user_meta( $user_id, 'mo2f_2FA_method_to_test' );
 		}

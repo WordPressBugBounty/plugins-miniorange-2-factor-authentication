@@ -66,6 +66,7 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 		public function mo2f_get_inline_select_method_form( $current_user, $login_message, $redirect_to, $session_id, $selected_methods ) {
 			$common_helper = new Mo2f_Common_Helper();
 			?>  
+		<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype. ?>
 		<html>
 			<head>
 				<meta charset="utf-8"/>
@@ -327,6 +328,7 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 		 */
 		public function mo2f_show_generated_backup_codes_inline( $redirect_to, $session_id_encrypt, $codes ) {
 			?>
+			<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype. ?>
 			<html>
 			<head>
 				<meta charset="utf-8"/>
@@ -378,7 +380,11 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 										<input type="hidden" name="miniorange_inline_save_2factor_method_nonce" value="<?php echo esc_attr( wp_create_nonce( 'miniorange-2-factor-inline-save-2factor-method-nonce' ) ); ?>" />
 										<input type="submit" name="Generate Codes1" id="codes" class="mo2f-save-settings-button mo2f_backup_codes_download" value="<?php esc_attr_e( 'Download Codes', 'miniorange-2-factor-authentication' ); ?>" />
 									</form>
-		
+									<form onsubmit="return false;" style="display:flex;gap:16px;">
+										<button type="button" id="mo2f_copy_backup_codes" class="mo2f-reset-settings-button mo2f_backup_codes_finish"><?php esc_html_e( 'Copy codes', 'miniorange-2-factor-authentication' ); ?></button>
+										<button type="button" id="mo2f_print_backup_codes" class="mo2f-reset-settings-button mo2f_backup_codes_finish"><?php esc_html_e( 'Print', 'miniorange-2-factor-authentication' ); ?></button>
+									</form>
+
 									<form name="mo2f_finsh_backup_codes_form" id="mo2f_backto_mo_loginform" method="post" action="<?php echo esc_url( wp_login_url() ); ?>">
 										<input type="hidden" name="option" value="mo2f_finish_inline_and_login" />
 										<input type="hidden" name="miniorange_inline_save_2factor_method_nonce" value="<?php echo esc_attr( wp_create_nonce( 'miniorange-2-factor-inline-save-2factor-method-nonce' ) ); ?>" />
@@ -407,6 +413,31 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 					function mologinback(){
 						jQuery('#mo2f_backto_mo_loginform').submit();
 					}
+					var mo2fBackupCodes = <?php echo wp_json_encode( array_values( $codes ) ); ?>;
+					jQuery('#mo2f_copy_backup_codes').on('click', function() {
+						var btn = jQuery(this), text = mo2fBackupCodes.join('\n');
+						var done = function() { btn.text(<?php echo wp_json_encode( __( 'Copied', 'miniorange-2-factor-authentication' ) ); ?>); setTimeout(function() { btn.text(<?php echo wp_json_encode( __( 'Copy codes', 'miniorange-2-factor-authentication' ) ); ?>); }, 2000); };
+						if (navigator.clipboard && window.isSecureContext) {
+							navigator.clipboard.writeText(text).then(done);
+						} else {
+							var tmp = jQuery('<textarea>').val(text).appendTo('body').select();
+							document.execCommand('copy');
+							tmp.remove();
+							done();
+						}
+					});
+					jQuery('#mo2f_print_backup_codes').on('click', function() {
+						var win = window.open('', '_blank', 'width=480,height=640');
+						if (!win) { return; }
+						var doc = win.document;
+						doc.title = <?php echo wp_json_encode( __( 'Backup codes', 'miniorange-2-factor-authentication' ) ); ?>;
+						var h = doc.createElement('h2'); h.textContent = <?php echo wp_json_encode( get_bloginfo( 'name' ) . ' - ' . __( 'Backup codes', 'miniorange-2-factor-authentication' ) ); ?>; doc.body.appendChild(h);
+						var p = doc.createElement('p'); p.textContent = <?php echo wp_json_encode( __( 'Each code can only be used once.', 'miniorange-2-factor-authentication' ) ); ?>; doc.body.appendChild(p);
+						var ol = doc.createElement('ol'); ol.style.fontFamily = 'monospace'; ol.style.fontSize = '16px';
+						mo2fBackupCodes.forEach(function(code) { var li = doc.createElement('li'); li.textContent = code; ol.appendChild(li); });
+						doc.body.appendChild(ol);
+						win.focus(); win.print();
+					});
 				</script>
 			</body>
 			</html>

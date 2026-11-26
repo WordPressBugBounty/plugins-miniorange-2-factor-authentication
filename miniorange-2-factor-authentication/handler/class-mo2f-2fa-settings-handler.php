@@ -296,6 +296,9 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 				}
 			}
 			update_site_option( 'mo2f_admin_login_bypass_2fa', $bypass_on ? 1 : 0 );
+			if ( isset( $post['mo2f_allow_user_optin'] ) ) {
+				update_site_option( 'mo2f_allow_user_optin', 'true' === sanitize_text_field( wp_unslash( $post['mo2f_allow_user_optin'] ) ) ? 1 : 0 );
+			}
 			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
 		}
 

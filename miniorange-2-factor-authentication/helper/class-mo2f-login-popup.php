@@ -336,15 +336,15 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		 * @return mixed|string
 		 */
 		public function mo_catchy_field() {
-			$input      = '<input type="text" id="mo2f-digit-1" class="mo2f-otp-catchy" maxlength="1" placeholder=" " data-next="mo2f-digit-2" />';
+			$input      = '<input type="tel" id="mo2f-digit-1" class="mo2f-otp-catchy" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder=" " data-next="mo2f-digit-2" />';
 			$prev_field = 5;
 			for ( $i = 2;$i <= 5;$i++ ) {
 				$next  = $i + 1;
 				$prev  = $i - 1;
-				$input = $input . '<input type="text" id="mo2f-digit-' . $i . '" class="mo2f-otp-catchy" maxlength="1" placeholder=" "  data-next="mo2f-digit-' . $next . '"  data-previous="mo2f-digit-' . $prev . '" />';
+				$input = $input . '<input type="tel" id="mo2f-digit-' . $i . '" class="mo2f-otp-catchy" maxlength="1" inputmode="numeric" autocomplete="off" placeholder=" "  data-next="mo2f-digit-' . $next . '"  data-previous="mo2f-digit-' . $prev . '" />';
 
 			}
-			$input = $input . '<input type="text" id="mo2f-digit-6" class="mo2f-otp-catchy" maxlength="1" placeholder=" " data-previous="mo2f-digit-' . $prev_field . '" />';
+			$input = $input . '<input type="tel" id="mo2f-digit-6" class="mo2f-otp-catchy" maxlength="1" inputmode="numeric" autocomplete="off" placeholder=" " data-previous="mo2f-digit-' . $prev_field . '" />';
 			$input = $input . '<input type="text" autocomplete="one-time-code" name="mo2fa_softtoken"
 									placeholder="' . esc_attr__( 'Enter code', 'miniorange-2-factor-authentication' ) . '"
 									id="mo2fa_softtoken" required="true" class="mo2f_otp_token hidden" autofocus="true" />';
@@ -363,6 +363,7 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		 * @param string $twofa_flow Twofa flow.
 		 */
 		public function mo2f_twofa_authentication_login_prompt( $login_status, $login_message, $redirect_to, $session_id_encrypt, $skeleton_values, $twofa_method, $twofa_flow = 'login_2fa' ) {
+			echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype.
 			echo '
 			<html>
 			<head>
@@ -490,6 +491,22 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 							}
 						});
 
+						jQuery("#mo2f-digit-1").on("input", function() {
+							const value = jQuery(this).val().replace(/\D/g, "");
+							if (value.length <= 1) {
+								return;
+							}
+							const inputs = jQuery(".mo2f-digit-group input.mo2f-otp-catchy");
+							for (let i = 0; i < inputs.length; i++) {
+								inputs.eq(i).val(value[i] || "");
+							}
+							if (value.length === inputs.length) {
+								jQuery("#mo2f_catchy_validate").click();
+							} else {
+								inputs.eq(Math.min(value.length, inputs.length - 1)).focus();
+							}
+						});
+
 
 						var submitButton = jQuery("#mo2f_catchy_validate");
 						if (submitButton.length) {
@@ -512,7 +529,28 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 						}
 					});';
 			$html .= "function mo2f_show_message(response) {
-				var html = '<div id=\"mo2f-otpMessage\"><p class=\"mo2fa_display_message_frontend\">' + response + '</p></div>';
+				// response is usually a plain string, but the per-account lockout check
+				// (mo2f_get_login_lockout_remaining()) sends back an object instead --
+				// {status:'ACCOUNT_LOCKED', remaining: seconds} -- which string-concatenation
+				// would otherwise render as the literal text \"[object Object]\".
+				var text = response;
+				if (response && typeof response === 'object') {
+					if ('ACCOUNT_LOCKED' === response.status) {
+						if (response.redirect) {
+							window.location.href = response.redirect;
+							return;
+						}
+						if (typeof mo2f_start_lockout_countdown === 'function') {
+							mo2f_start_lockout_countdown(response.remaining);
+							return;
+						}
+						var minutes = Math.ceil((parseInt(response.remaining, 10) || 0) / 60);
+						text = 'Too many incorrect attempts. Please wait ' + minutes + ' minute' + (1 === minutes ? '' : 's') + ' before trying again.';
+					} else {
+						text = response.message || 'Something went wrong. Please try again.';
+					}
+				}
+				var html = '<div id=\"mo2f-otpMessage\"><p class=\"mo2fa_display_message_frontend\">' + text + '</p></div>';
 				jQuery('#mo2f-otpMessage').remove();
 				jQuery('#mo2f-otpMessagehide').after(html);
 			}</script>";
@@ -608,6 +646,8 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 												'pattern'  => array(),
 												'title'    => array(),
 												'maxlength' => array(),
+												'autocomplete' => array(),
+												'inputmode' => array(),
 												'data-previous' => array(),
 												'data-next' => array(),
 											),
@@ -864,6 +904,7 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		 */
 		public function mo2fa_prompt_mfa_form_for_user( $configure_array_method, $session_id_encrypt, $redirect_to ) {
 			?>
+	<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype. ?>
 	<html>
 			<head>
 				<meta charset="utf-8"/>
@@ -1011,6 +1052,51 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 			$html           .= $common_helper->mo2f_get_hidden_script_login();
 			$html           .= $extra_script;
 			echo $html;// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Already escaped the necessary in the definition.
+			exit;
+		}
+
+		/**
+		 * Shows a full-page "account temporarily locked" response instead of the
+		 * normal OTP challenge screen. Reached from the same authenticate-filter
+		 * interception point as the OTP challenge itself, so reloading or
+		 * re-visiting the login page while locked out shows this directly,
+		 * instead of only surfacing on the next OTP submission.
+		 *
+		 * @param int $remaining Seconds remaining in the lockout.
+		 * @return void
+		 */
+		public function mo2f_show_lockout_page( $remaining ) {
+			$common_helper = new Mo2f_Common_Helper();
+			status_header( 429 );
+			$minutes = (int) ceil( $remaining / 60 );
+			echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype.
+			echo '
+			<html>
+			<head>
+			<meta http-equiv="X-UA-Compatible" content="IE=edge">
+			<meta name="viewport" content="width=device-width, initial-scale=1">
+			';
+			$common_helper->mo2f_echo_js_css_files();
+			echo '
+			</head>
+			<body>
+			<div class="mo2f_modal" tabindex="-1" role="dialog">
+			<div class="mo2f-modal-backdrop"></div>
+			<div class="mo_customer_validation-modal-dialog mo_customer_validation-modal-md">
+			<div class="login mo_customer_validation-modal-content">
+				<h4>' . esc_html__( 'Account Temporarily Locked', 'miniorange-2-factor-authentication' ) . '</h4>
+				<hr>
+				<p class="mo2fa_display_message_frontend">' . sprintf(
+					/* translators: %d: number of minutes remaining */
+					esc_html__( 'Too many incorrect attempts. Please wait %d minute(s) before trying again.', 'miniorange-2-factor-authentication' ),
+					(int) $minutes
+				) . '</p>
+				<a href="' . esc_url( wp_login_url() ) . '" class="mo2f-gauth-link">' . esc_html__( 'Back to the login page', 'miniorange-2-factor-authentication' ) . '</a>
+			</div>
+			</div>
+			</div>
+			</body>
+			</html>';
 			exit;
 		}
 	}
