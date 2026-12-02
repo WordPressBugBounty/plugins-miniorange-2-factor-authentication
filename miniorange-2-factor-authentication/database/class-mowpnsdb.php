@@ -124,6 +124,21 @@ if ( ! class_exists( 'MoWpnsDB' ) ) {
 		}
 
 		/**
+		 * Whether the IP has an active block added manually by an administrator.
+		 *
+		 * @param string $ip_address IP address.
+		 * @return bool
+		 */
+		public function mo2f_is_ip_blocked_by_admin( $ip_address ) {
+			foreach ( $this->mo2f_prune_expired_blocked_ips() as $blocked_ip ) {
+				if ( $blocked_ip['ip_address'] === $ip_address && isset( $blocked_ip['reason'] ) && MoWpnsConstants::BLOCKED_BY_ADMIN === $blocked_ip['reason'] ) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
 		 * Returns blocked IP count
 		 *
 		 * @param string $ip_address ip address.

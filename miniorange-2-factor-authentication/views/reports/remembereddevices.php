@@ -22,11 +22,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 <table id="mo2f_device_details" class="display" cellspacing="0" width="100%">
 <thead>
 <tr>
-	<th>Username</th>
-	<th>Device</th>
-	<th>Fingerprint</th>
-	<th>Browser</th>
-	<th>Action</th>
+	<th><?php esc_html_e( 'Username', 'miniorange-2-factor-authentication' ); ?></th>
+	<th><?php esc_html_e( 'Device', 'miniorange-2-factor-authentication' ); ?></th>
+	<th><?php esc_html_e( 'Fingerprint', 'miniorange-2-factor-authentication' ); ?></th>
+	<th><?php esc_html_e( 'Browser', 'miniorange-2-factor-authentication' ); ?></th>
+	<th><?php esc_html_e( 'Action', 'miniorange-2-factor-authentication' ); ?></th>
 </tr>
 </thead>
 <tbody> 
@@ -39,7 +39,7 @@ foreach ( $mo2f_remembered_devices as $mo2f_remembered_device ) {
 	<td><?php echo esc_html( $mo2f_remembered_device['device'] ); ?></td>
 	<td><?php echo esc_html( $mo2f_remembered_device['fingerprint'] ); ?></td>
 	<td><?php echo esc_html( $mo2f_remembered_device['browser'] ); ?></td>
-	<td><a style='cursor:pointer' <?php echo esc_attr( $mo2f_remove_device ); ?>><?php echo esc_html( 'Remove' ); ?></a></td>
+	<td><a style='cursor:pointer' <?php echo esc_attr( $mo2f_remove_device ); ?>><?php esc_html_e( 'Remove', 'miniorange-2-factor-authentication' ); ?></a></td>
 </tr>
 	<?php
 }

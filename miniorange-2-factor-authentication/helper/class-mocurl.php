@@ -45,6 +45,13 @@ if ( ! class_exists( 'MocURL' ) ) {
 		const CLOUD_EMAIL_FROM_ADDRESS = 'no-reply@xecurify.com';
 
 		/**
+		 * Transport that delivered the last email: 'cloud', 'wp_mail' or '' when sending failed.
+		 *
+		 * @var string
+		 */
+		public static $last_email_transport = '';
+
+		/**
 		 * Instantiation of Mo2f_Api class.
 		 *
 		 * @var object
@@ -363,6 +370,7 @@ if ( ! class_exists( 'MocURL' ) ) {
 			$content      = json_decode( $response, true );
 			$sent         = isset( $content['status'] ) && 'SUCCESS' === $content['status'];
 
+			self::$last_email_transport = $sent ? 'cloud' : '';
 			if ( ! $sent ) {
 				MO2f_Utility::mo2f_debug_file( 'mo2f_send_cloud_email failed for ' . $to_email . ' - customerKey set: ' . ( $customer_key ? 'yes' : 'no' ) . ' - response: ' . $response );
 
@@ -371,17 +379,33 @@ if ( ! class_exists( 'MocURL' ) ) {
 				// 2FA email (OTP, reconfiguration link, new-IP alert, etc) would
 				// otherwise be silently dropped. Fall back to the site's own mail
 				// transport instead.
-				$headers = array( 'From: ' . $from_name . ' <' . get_option( 'admin_email' ) . '>' );
-				if ( $bcc_email ) {
-					$headers[] = 'Bcc: ' . $bcc_email;
-				}
-				add_filter( 'wp_mail_content_type', array( __CLASS__, 'mo2f_wp_mail_html_content_type' ) );
-				$sent = wp_mail( $to_email, $subject, $message, $headers );
-				remove_filter( 'wp_mail_content_type', array( __CLASS__, 'mo2f_wp_mail_html_content_type' ) );
-
-				MO2f_Utility::mo2f_debug_file( 'mo2f_send_cloud_email fallback to wp_mail for ' . $to_email . ' - ' . ( $sent ? 'succeeded' : 'failed' ) );
+				$sent = self::mo2f_send_wp_mail( $to_email, $subject, $message, $from_name );
+				self::$last_email_transport = $sent ? 'wp_mail' : '';
 			}
 
+			return $sent;
+		}
+
+		/**
+		 * Sends an HTML email through the site's own mail transport (wp_mail).
+		 *
+		 * @param string $to_email Recipient.
+		 * @param string $subject Subject.
+		 * @param string $message HTML body.
+		 * @param string $from_name Sender name.
+		 * @param string $bcc_email Optional Bcc address.
+		 * @return bool
+		 */
+		public static function mo2f_send_wp_mail( $to_email, $subject, $message, $from_name = null, $bcc_email = '' ) {
+			$from_name = $from_name ? $from_name : get_bloginfo( 'name' );
+			$headers   = array( 'From: ' . $from_name . ' <' . get_option( 'admin_email' ) . '>' );
+			if ( $bcc_email ) {
+				$headers[] = 'Bcc: ' . $bcc_email;
+			}
+			add_filter( 'wp_mail_content_type', array( __CLASS__, 'mo2f_wp_mail_html_content_type' ) );
+			$sent = wp_mail( $to_email, $subject, $message, $headers );
+			remove_filter( 'wp_mail_content_type', array( __CLASS__, 'mo2f_wp_mail_html_content_type' ) );
+			MO2f_Utility::mo2f_debug_file( 'mo2f_send_wp_mail to ' . $to_email . ' - ' . ( $sent ? 'succeeded' : 'failed' ) );
 			return $sent;
 		}
 

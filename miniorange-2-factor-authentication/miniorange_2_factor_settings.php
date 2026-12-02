@@ -9,7 +9,7 @@
  * Plugin Name: 2FA (Two-factor authentication) for WP - Google Authenticator & Passkey
  * Plugin URI: https://miniorange.com
  * Description: WordPress two-factor (2FA) authentication with Google Authenticator, Passkey, Email/SMS OTP, Push Notification. Free for unlimited users.
- * Version: 6.7.1
+ * Version: 6.7.2
  * Requires PHP: 7.0
  * Author: miniOrange
  * Author URI: https://miniorange.com
@@ -45,7 +45,7 @@ require __DIR__ . DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR . 'new-
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'traits' . DIRECTORY_SEPARATOR . 'class-instance.php';
 
 define( 'MO_HOST_NAME', 'https://login.xecurify.com' );
-define( 'MO2F_VERSION', '6.7.1' );
+define( 'MO2F_VERSION', '6.7.2' );
 define( 'MO2F_PLUGIN_URL', ( plugin_dir_url( __FILE__ ) ) );
 define( 'MO2F_TEST_MODE', false );
 define( 'MO2F_IS_ONPREM', get_option( 'is_onprem', 1 ) );
@@ -80,6 +80,10 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			add_action( 'manage_users_custom_column', array( $this, 'mo2f_mapped_email_column_content' ), 10, 3 );
 			add_action( 'admin_notices', array( $this, 'mo2f_notices' ) );
 			$actions = add_filter( 'user_row_actions', array( $this, 'miniorange_reset_users' ), 10, 2 );
+			add_filter( 'bulk_actions-users', array( $this, 'mo2f_add_users_bulk_actions' ) );
+			add_filter( 'handle_bulk_actions-users', array( $this, 'mo2f_handle_users_bulk_actions' ), 10, 3 );
+			add_action( 'admin_init', array( $this, 'mo2f_handle_unlock_user' ) );
+			add_action( 'admin_notices', array( $this, 'mo2f_users_action_notices' ) );
 			add_action( 'admin_footer', array( $this, 'feedback_request' ) );
 			add_action( 'init', array( $this, 'mo2fa_maybe_load_textdomain' ) );
 			if ( ! defined( 'DISALLOW_FILE_EDIT' ) && get_option( 'mo2f_disable_file_editing' ) ) {
@@ -100,6 +104,8 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			add_action( 'admin_init', array( $this, 'mo2f_migrate_user_details' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_drop_wpns_attack_logs_and_network_email_sent_audit' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_handle_first_setup_nudge_dismiss' ) );
+			add_action( 'admin_init', array( $this, 'mo2f_handle_wizard_skipped_notice_dismiss' ) );
+			add_action( 'admin_notices', array( $this, 'mo2f_wizard_skipped_notice' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_handle_user_limit_notice_dismiss' ) );
 			add_action( 'admin_init', array( $this, 'mo2f_handle_conflicting_2fa_notice_dismiss' ) );
 			add_action( 'admin_notices', array( $this, 'mo2f_conflicting_2fa_plugin_notice' ) );
@@ -138,7 +144,8 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 				return;
 			}
 			global $mo2fdb_queries;
-			$main_handler = new \TwoFA\Handler\Mo2f_Main_Handler();
+			$main_handler  = new \TwoFA\Handler\Mo2f_Main_Handler();
+			$common_helper = new Mo2f_Common_Helper();
 			foreach ( get_users() as $mo2f_reminder_user ) {
 				if ( ! is_email( $mo2f_reminder_user->user_email ) ) {
 					continue;
@@ -165,7 +172,10 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 					esc_html__( "Your account on %s requires two-factor authentication, but you haven't set it up yet.", 'miniorange-2-factor-authentication' ),
 					esc_html( get_bloginfo( 'name' ) )
 				) . '</p>';
-				$message .= '<p><a href="' . esc_url( admin_url( 'profile.php' ) ) . '">' . esc_html__( 'Set up two-factor authentication now', 'miniorange-2-factor-authentication' ) . '</a></p>';
+				if ( get_site_option( 'mo2f_grace_period' ) && ! $common_helper->mo2f_is_grace_period_expired( $mo2f_reminder_user ) ) {
+					$message .= '<p>' . esc_html( $common_helper->mo2f_get_grace_deadline_message( $mo2f_reminder_user ) ) . '</p>';
+				}
+				$message .= '<p><a href="' . esc_url( \TwoFA\Helper\Mo2f_Common_Helper::mo2f_get_user_setup_url( $mo2f_reminder_user ) ) . '">' . esc_html__( 'Set up two-factor authentication now', 'miniorange-2-factor-authentication' ) . '</a></p>';
 				MocURL::mo2f_send_cloud_email( $mo2f_reminder_user->user_email, $subject, $message );
 				update_user_meta( $mo2f_reminder_user->ID, 'mo2f_last_2fa_reminder_sent', time() );
 			}
@@ -307,6 +317,47 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 		}
 
 		/**
+		 * Persist dismiss action for the setup wizard skipped notice.
+		 *
+		 * @return void
+		 */
+		public function mo2f_handle_wizard_skipped_notice_dismiss() {
+			if ( ! current_user_can( 'manage_options' ) || ! isset( $_GET['mo2f_dismiss_wizard_skipped_notice'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce is verified below.
+				return;
+			}
+			$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+			if ( ! wp_verify_nonce( $nonce, 'mo2f-dismiss-wizard-skipped-notice' ) ) {
+				return;
+			}
+			update_site_option( 'mo2f_wizard_skipped_notice_dismissed', 1 );
+			wp_safe_redirect( remove_query_arg( array( 'mo2f_dismiss_wizard_skipped_notice', '_wpnonce' ) ) );
+			exit;
+		}
+
+		/**
+		 * Shows a notice on the plugin pages when the setup wizard was skipped.
+		 *
+		 * @return void
+		 */
+		public function mo2f_wizard_skipped_notice() {
+			$page = isset( $_GET['page'] ) ? sanitize_text_field( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only used to detect the plugin pages.
+			if ( 0 !== strpos( $page, 'mo_2fa' ) || ! current_user_can( 'manage_options' ) || apply_filters( 'mo2f_is_lv_needed', false ) ) {
+				return;
+			}
+			if ( ! get_site_option( 'mo2f_wizard_skipped' ) || get_site_option( 'mo2f_wizard_skipped_notice_dismissed' ) ) {
+				return;
+			}
+			$wizard_url  = admin_url( 'admin.php?page=mo2f-setup-wizard' );
+			$dismiss_url = wp_nonce_url( add_query_arg( array( 'mo2f_dismiss_wizard_skipped_notice' => 1 ) ), 'mo2f-dismiss-wizard-skipped-notice' );
+			echo '<div class="notice notice-info MOWrn mo2f-wizard-skipped-notice" style="border-left-color:#2271b1;">';
+			echo '<p><strong>' . esc_html__( 'Setup wizard skipped - launch it now', 'miniorange-2-factor-authentication' ) . '</strong></p>';
+			echo '<p>' . esc_html__( 'The setup wizard walks you through the login methods, the users who need 2FA and securing your own account in a few steps.', 'miniorange-2-factor-authentication' ) . '</p>';
+			echo '<p><a class="button button-primary" style="background:#2271b1;border-color:#2271b1;color:#fff;" href="' . esc_url( $wizard_url ) . '">' . esc_html__( 'Launch Setup Wizard', 'miniorange-2-factor-authentication' ) . '</a> ';
+			echo '<a class="button" style="color:#2271b1;border-color:#2271b1;" href="' . esc_url( $dismiss_url ) . '">' . esc_html__( 'Dismiss', 'miniorange-2-factor-authentication' ) . '</a></p>';
+			echo '</div>';
+		}
+
+		/**
 		 * Returns the other active two-factor plugins, keyed by plugin file.
 		 *
 		 * @return array
@@ -413,7 +464,7 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			$day_email                    = floor( $day_email );
 
 			$count = $mo2fdb_queries->mo2f_get_specific_method_users_count( MoWpnsConstants::OTP_OVER_SMS );
-			if ( ! apply_filters( 'mo2f_is_lv_needed', false ) && MoWpnsConstants::OTP_OVER_EMAIL === $mo2f_configured_2_f_a_method && ( $day_email >= 1 ) && ! get_site_option( 'mo2f_wpns_donot_show_low_email_notice' ) && ( get_site_option( 'cmVtYWluaW5nT1RQ' ) <= 5 ) ) {
+			if ( ! apply_filters( 'mo2f_is_lv_needed', false ) && MoWpnsConstants::OTP_OVER_EMAIL === $mo2f_configured_2_f_a_method && get_site_option( 'mo2f_customerKey' ) && ( $day_email >= 1 ) && ! get_site_option( 'mo2f_wpns_donot_show_low_email_notice' ) && ( get_site_option( 'cmVtYWluaW5nT1RQ' ) <= 5 ) ) {
 				echo wp_kses_post( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::LOW_EMAIL_TRANSACTIONS ) );
 			}
 			if ( ! get_site_option( 'mo2f_wpns_donot_show_low_sms_notice' ) && ( get_site_option( 'cmVtYWluaW5nT1RQVHJhbnNhY3Rpb25z' ) <= 4 ) && ( $day_sms >= 1 ) && 0 !== $count ) {
@@ -500,14 +551,13 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			add_option( 'mo2f_enabled_backup_methods', array( 'mo2f_reconfig_link_show', 'mo2f_back_up_codes' ) );
 			add_option( 'mo_wpns_last_scan_time', time() );
 			add_site_option( 'mo_wpns_2fa_with_network_security', 1 );
-			update_site_option( 'mo2f_mail_notify_new_release', 'on' );
 			add_site_option( 'mo2f_mail_notify', 'on' );
-			update_site_option( 'mo2f_redirect_url_for_users', 'redirect_all' );
-			update_site_option( 'mo2f_graceperiod_action', 'enforce_2fa' );
-			update_site_option( 'mo2f_disable_inline_registration', null );
-			update_site_option( 'mo2f-enforcement-policy', 'mo2f-certain-roles-only' );
-			update_site_option( 'mo2f_mail_notify_new_release', 1 );
-			update_site_option( 'admin_email_address', wp_get_current_user()->user_email );
+			add_site_option( 'mo2f_redirect_url_for_users', 'redirect_all' );
+			add_site_option( 'mo2f_graceperiod_action', 'enforce_2fa' );
+			add_site_option( 'mo2f_disable_inline_registration', '' );
+			add_site_option( 'mo2f-enforcement-policy', 'mo2f-certain-roles-only' );
+			add_site_option( 'mo2f_mail_notify_new_release', 1 );
+			add_site_option( 'admin_email_address', wp_get_current_user()->user_email );
 			if ( ! get_site_option( 'mo2f_activated_time' ) ) {
 				add_site_option( 'mo2f_activated_time', time() );
 			}
@@ -534,6 +584,7 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			}
 			delete_site_option( 'mo2f_wizard_selected_method' );
 			delete_site_option( 'mo2f_wizard_skipped' );
+			delete_site_option( 'mo2f_wizard_skipped_notice_dismissed' );
 			wp_clear_scheduled_hook( 'mo2f_daily_2fa_reminder_check' );
 			wp_clear_scheduled_hook( 'mo2f_digest_email_cron' );
 			$two_fa_settings = new Miniorange_Authentication();
@@ -643,9 +694,9 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 			$mo2f_configured_2_f_a_method = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user_object->ID );
 			if ( current_user_can( 'edit_users', $user_object->ID ) && $mo2f_configured_2_f_a_method ) {
 				if ( get_current_user_id() !== $user_object->ID ) {
-					$actions['miniorange_reset_users'] = "<a class='miniorange_reset_users' href='" . wp_nonce_url( "users.php?page=reset&action=reset_edit&amp;user_id=$user_object->ID", 'reset_edit', 'mo2f_reset-2fa' ) . "'>" . __( 'Reset 2 Factor', 'miniorange-2-factor-authentication' ) . '</a>';
+					$actions['miniorange_reset_users'] = "<a class='miniorange_reset_users' href='" . wp_nonce_url( "users.php?page=reset&action=reset_edit&amp;user_id=$user_object->ID", 'reset_edit', 'mo2f_reset-2fa' ) . "'>" . esc_html__( 'Reset 2FA', 'miniorange-2-factor-authentication' ) . '</a>';
 				}
-			} elseif ( mo2f_miniorange_check_if_2fa_enabled_for_roles( $user_object->roles ) ) {
+			} elseif ( mo2f_miniorange_check_if_2fa_enabled_for_roles( $user_object->roles ) && ! \TwoFA\Handler\Mo2f_Main_Handler::mo2f_is_user_excluded_from_2fa( $user_object ) ) {
 				$edit_link                         = esc_url(
 					add_query_arg(
 						'wp_http_referer',
@@ -653,7 +704,10 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 						get_edit_user_link( $user_object->ID )
 					)
 				);
-				$actions['miniorange_reset_users'] = '<a href="' . $edit_link . '">' . __( 'Set 2 Factor', 'miniorange-2-factor-authentication' ) . '</a>';
+				$actions['miniorange_reset_users'] = '<a href="' . $edit_link . '">' . esc_html__( 'Set 2 Factor', 'miniorange-2-factor-authentication' ) . '</a>';
+			}
+			if ( current_user_can( 'manage_options' ) && current_user_can( 'edit_user', $user_object->ID ) && MoWpnsUtility::mo2f_get_account_lockout_remaining( $user_object->ID ) > 0 ) {
+				$actions['mo2f_unlock_2fa'] = '<a class="mo2f_unlock_2fa" href="' . esc_url( self::mo2f_get_unlock_user_url( $user_object->ID ) ) . '">' . esc_html__( 'Unlock 2FA', 'miniorange-2-factor-authentication' ) . '</a>';
 			}
 			return $actions;
 		}
@@ -715,7 +769,7 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 		 * @return string[]
 		 */
 		public function mo2f_mapped_email_column( $columns ) {
-			$columns['current_method'] = '2FA Method';
+			$columns['current_method'] = __( '2FA Status', 'miniorange-2-factor-authentication' );
 			return $columns;
 		}
 		/**
@@ -735,24 +789,33 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 					?>
 				<div class="wrap">
 					<form method="post" name="reset2fa" id="reset2fa" action="<?php echo esc_url( 'users.php' ); ?>">
-						<h1>Reset 2nd Factor</h1>
+						<h1><?php esc_html_e( 'Reset 2FA', 'miniorange-2-factor-authentication' ); ?></h1>
 
-						<p>You have specified this user for reset:</p>
+						<p><?php esc_html_e( 'You have specified this user for reset:', 'miniorange-2-factor-authentication' ); ?></p>
 
 						<ul>
-							<li>ID #<?php echo esc_html( $user_info->ID ); ?>: <?php echo esc_html( $user_info->user_login ); ?></li>
+							<li>
+							<?php
+							printf(
+								/* translators: 1: user ID, 2: username. */
+								esc_html__( 'ID #%1$s: %2$s', 'miniorange-2-factor-authentication' ),
+								esc_html( $user_info->ID ),
+								esc_html( $user_info->user_login )
+							);
+							?>
+							</li>
 						</ul>
 						<input type="hidden" name="userid" value="<?php echo esc_attr( $user_id ); ?>">
 						<input type="hidden" name="miniorange_reset_2fa_option" value="mo_reset_2fa">
 						<input type="hidden" name="nonce" value="<?php echo esc_attr( $nonce ); ?>">
-						<p class="submit"><input type="submit" name="submit" id="submit" class="button button-primary" value="Confirm Reset"></p>
+						<p class="submit"><input type="submit" name="submit" id="submit" class="button button-primary" value="<?php esc_attr_e( 'Confirm Reset', 'miniorange-2-factor-authentication' ); ?>"></p>
 					</form>
 				</div>
 
 					<?php
 				} else {
 					?>
-				<h2> Invalid User Id </h2>
+				<h2> <?php esc_html_e( 'Invalid User Id', 'miniorange-2-factor-authentication' ); ?> </h2>
 					<?php
 				}
 			}
@@ -768,52 +831,219 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 				return;
 			}
 			if ( isset( $_POST['miniorange_reset_2fa_option'] ) && sanitize_text_field( wp_unslash( $_POST['miniorange_reset_2fa_option'] ) ) === 'mo_reset_2fa' ) {
-				$user_id = isset( $_POST['userid'] ) && ! empty( $_POST['userid'] ) ? sanitize_text_field( wp_unslash( $_POST['userid'] ) ) : '';
-				if ( ! empty( $user_id ) ) {
-					$user_object  = wp_get_current_user();
-					$capabilities = $user_object->allcaps;
-
-					if ( current_user_can( 'edit_users' ) || ( isset( $capabilities['edit_users'] ) && $capabilities['edit_users'] ) ) {
-
-						global $mo2fdb_queries;
-						$mo2f_reset_target = get_userdata( $user_id );
-						$mo2f_prior_method = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user_id );
-						delete_user_meta( $user_id, 'mo2f_kba_challenge' );
-						delete_user_meta( $user_id, 'mo2f_2FA_method_to_configure' );
-						delete_user_meta( $user_id, MoWpnsConstants::SECURITY_QUESTIONS );
-						delete_user_meta( $user_id, 'mo2f_chat_id' );
-						delete_user_meta( $user_id, 'mo2f_whatsapp_num' );
-						delete_user_meta( $user_id, 'mo2f_whatsapp_id' );
-						delete_user_meta( $user_id, 'mo2f_configure_2FA' );
-						$mo2fdb_queries->mo2f_delete_user_details( $user_id );
-
-						global $mo2f_wpns_db_queries;
-						$mo2f_wpns_db_queries->mo2f_insert_transaction_audit(
-							MoWpnsUtility::get_client_ip(),
-							$mo2f_reset_target ? $mo2f_reset_target->user_login : $user_id,
-							MoWpnsConstants::ADMIN_2FA_RESET,
-							MoWpnsConstants::SUCCESS,
-							MoWpnsUtility::get_current_url(),
-							$user_object->ID,
-							$mo2f_prior_method ? $mo2f_prior_method : null
-						);
-						if ( $mo2f_prior_method ) {
-							\TwoFA\Helper\Mo2f_Common_Helper::mo2f_notify_user_2fa_reset_by_admin( $user_id );
-						}
-						delete_user_meta( $user_id, 'mo2f_2FA_method_to_test' );
-						delete_site_option( 'mo2f_user_login_status_' . $user_id );
-						delete_site_option( 'mo2f_grace_period_status_' . $user_id );
-						delete_user_meta( $user_id, 'mo2f_user_profile_set' );
-						delete_user_meta( $user_id, 'mo2f_grace_period_start_time' );
-						delete_user_meta( $user_id, 'mo_backup_code_generated' );
-						delete_user_meta( $user_id, 'mo2f_rba_device_details' );
-						delete_user_meta( $user_id, 'mo2f_secret_ga' );
-						delete_user_meta( $user_id, 'mo2f_gauth_key' );
-						delete_user_meta( $user_id, 'mo2f_ga_qrCode' );
-					}
+				$user_id = isset( $_POST['userid'] ) && ! empty( $_POST['userid'] ) ? absint( wp_unslash( $_POST['userid'] ) ) : 0;
+				if ( $user_id && current_user_can( 'edit_users' ) && current_user_can( 'edit_user', $user_id ) ) {
+					$this->mo2f_reset_user_2fa( $user_id );
 				}
 			}
 		}
+
+		/**
+		 * Clears a user's 2FA configuration on behalf of an administrator.
+		 *
+		 * @param int $user_id User whose 2FA is reset.
+		 * @return void
+		 */
+		public function mo2f_reset_user_2fa( $user_id ) {
+			global $mo2fdb_queries, $mo2f_wpns_db_queries;
+			$mo2f_reset_target = get_userdata( $user_id );
+			$mo2f_prior_method = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user_id );
+			delete_user_meta( $user_id, 'mo2f_kba_challenge' );
+			delete_user_meta( $user_id, 'mo2f_2FA_method_to_configure' );
+			delete_user_meta( $user_id, MoWpnsConstants::SECURITY_QUESTIONS );
+			delete_user_meta( $user_id, 'mo2f_chat_id' );
+			delete_user_meta( $user_id, 'mo2f_whatsapp_num' );
+			delete_user_meta( $user_id, 'mo2f_whatsapp_id' );
+			delete_user_meta( $user_id, 'mo2f_configure_2FA' );
+			$mo2fdb_queries->mo2f_delete_user_details( $user_id );
+
+			$mo2f_wpns_db_queries->mo2f_insert_transaction_audit(
+				MoWpnsUtility::get_client_ip(),
+				$mo2f_reset_target ? $mo2f_reset_target->user_login : $user_id,
+				MoWpnsConstants::ADMIN_2FA_RESET,
+				MoWpnsConstants::SUCCESS,
+				MoWpnsUtility::get_current_url(),
+				get_current_user_id(),
+				$mo2f_prior_method ? $mo2f_prior_method : null
+			);
+			if ( $mo2f_prior_method ) {
+				\TwoFA\Helper\Mo2f_Common_Helper::mo2f_notify_user_2fa_reset_by_admin( $user_id );
+			}
+			delete_user_meta( $user_id, 'mo2f_2FA_method_to_test' );
+			delete_site_option( 'mo2f_user_login_status_' . $user_id );
+			delete_site_option( 'mo2f_grace_period_status_' . $user_id );
+			delete_user_meta( $user_id, 'mo2f_user_profile_set' );
+			delete_user_meta( $user_id, 'mo2f_grace_period_start_time' );
+			delete_user_meta( $user_id, 'mo2f_grace_period_start_utc' );
+			delete_user_meta( $user_id, 'mo_backup_code_generated' );
+			delete_user_meta( $user_id, 'mo2f_rba_device_details' );
+			delete_user_meta( $user_id, 'mo2f_secret_ga' );
+			delete_user_meta( $user_id, 'mo2f_gauth_key' );
+			delete_user_meta( $user_id, 'mo2f_ga_qrCode' );
+			MoWpnsUtility::mo2f_clear_login_lockout( $user_id );
+		}
+
+		/**
+		 * Adds the "Reset 2FA" bulk action to the Users list.
+		 *
+		 * @param string[] $actions Bulk actions.
+		 * @return string[]
+		 */
+		public function mo2f_add_users_bulk_actions( $actions ) {
+			if ( current_user_can( 'manage_options' ) && current_user_can( 'edit_users' ) ) {
+				$actions['mo2f_bulk_reset_2fa'] = __( 'Reset 2FA', 'miniorange-2-factor-authentication' );
+			}
+			return $actions;
+		}
+
+		/**
+		 * Handles the "Reset 2FA" bulk action on the Users list.
+		 *
+		 * @param string $redirect_to Redirect URL.
+		 * @param string $action      Bulk action being run.
+		 * @param int[]  $user_ids    Selected user IDs.
+		 * @return string
+		 */
+		public function mo2f_handle_users_bulk_actions( $redirect_to, $action, $user_ids ) {
+			if ( 'mo2f_bulk_reset_2fa' !== $action ) {
+				return $redirect_to;
+			}
+			check_admin_referer( 'bulk-users' );
+			if ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'edit_users' ) ) {
+				wp_die( esc_html__( 'Sorry, you are not allowed to reset 2FA for users.', 'miniorange-2-factor-authentication' ), 403 );
+			}
+			$reset   = 0;
+			$skipped = 0;
+			foreach ( array_unique( array_map( 'absint', (array) $user_ids ) ) as $user_id ) {
+				if ( ! $user_id || get_current_user_id() === $user_id || ! current_user_can( 'edit_user', $user_id ) || ! get_userdata( $user_id ) ) {
+					++$skipped;
+					continue;
+				}
+				$this->mo2f_reset_user_2fa( $user_id );
+				++$reset;
+			}
+			return add_query_arg(
+				array(
+					'mo2f_bulk_reset'   => $reset,
+					'mo2f_bulk_skipped' => $skipped,
+				),
+				remove_query_arg( array( 'mo2f_bulk_reset', 'mo2f_bulk_skipped', 'mo2f_unlocked' ), $redirect_to )
+			);
+		}
+
+		/**
+		 * Returns the nonce-protected URL that clears a user's 2FA lockout.
+		 *
+		 * @param int $user_id User to unlock.
+		 * @return string
+		 */
+		public static function mo2f_get_unlock_user_url( $user_id ) {
+			return wp_nonce_url(
+				add_query_arg(
+					array(
+						'mo2f_action' => 'unlock_2fa',
+						'user_id'     => (int) $user_id,
+					),
+					admin_url( 'users.php' )
+				),
+				'mo2f_unlock_2fa_' . (int) $user_id,
+				'mo2f_unlock_nonce'
+			);
+		}
+
+		/**
+		 * Clears a user's 2FA lockout when an administrator follows the unlock link.
+		 *
+		 * @return void
+		 */
+		public function mo2f_handle_unlock_user() {
+			if ( ! isset( $_GET['mo2f_action'] ) || 'unlock_2fa' !== sanitize_key( wp_unslash( $_GET['mo2f_action'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce is verified below.
+				return;
+			}
+			$user_id = isset( $_GET['user_id'] ) ? absint( wp_unslash( $_GET['user_id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce is verified below.
+			check_admin_referer( 'mo2f_unlock_2fa_' . $user_id, 'mo2f_unlock_nonce' );
+			if ( ! $user_id || ! get_userdata( $user_id ) || ! current_user_can( 'manage_options' ) || ! current_user_can( 'edit_user', $user_id ) ) {
+				wp_die( esc_html__( 'Sorry, you are not allowed to unlock this user.', 'miniorange-2-factor-authentication' ), 403 );
+			}
+			MoWpnsUtility::mo2f_clear_login_lockout( $user_id );
+			$redirect_to = wp_get_referer();
+			if ( ! $redirect_to ) {
+				$redirect_to = admin_url( 'users.php' );
+			}
+			wp_safe_redirect( add_query_arg( 'mo2f_unlocked', $user_id, remove_query_arg( array( 'mo2f_unlocked', 'mo2f_bulk_reset', 'mo2f_bulk_skipped' ), $redirect_to ) ) );
+			exit;
+		}
+
+		/**
+		 * Shows the result notices for the unlock and bulk reset actions.
+		 *
+		 * @return void
+		 */
+		public function mo2f_users_action_notices() {
+			if ( ! current_user_can( 'edit_users' ) ) {
+				return;
+			}
+			// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Display-only result flags.
+			if ( isset( $_GET['mo2f_unlocked'] ) ) {
+				$unlocked = get_userdata( absint( wp_unslash( $_GET['mo2f_unlocked'] ) ) );
+				if ( $unlocked && current_user_can( 'edit_user', $unlocked->ID ) ) {
+					/* translators: %s: user login. */
+					echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( sprintf( __( '2FA lockout cleared for %s.', 'miniorange-2-factor-authentication' ), $unlocked->user_login ) ) . '</p></div>';
+				}
+			}
+			if ( isset( $_GET['mo2f_bulk_reset'] ) ) {
+				$reset   = absint( wp_unslash( $_GET['mo2f_bulk_reset'] ) );
+				$skipped = isset( $_GET['mo2f_bulk_skipped'] ) ? absint( wp_unslash( $_GET['mo2f_bulk_skipped'] ) ) : 0;
+				/* translators: %d: number of users. */
+				$text = sprintf( _n( '2FA reset for %d user.', '2FA reset for %d users.', $reset, 'miniorange-2-factor-authentication' ), $reset );
+				if ( $skipped ) {
+					/* translators: %d: number of users. */
+					$text .= ' ' . sprintf( _n( '%d user was skipped (your own account or one you cannot edit).', '%d users were skipped (your own account or ones you cannot edit).', $skipped, 'miniorange-2-factor-authentication' ), $skipped );
+				}
+				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $text ) . '</p></div>';
+			}
+			// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		}
+
+		/**
+		 * Returns the plain-language 2FA status for a user on the Users list.
+		 *
+		 * @param int $user_id User ID.
+		 * @return string
+		 */
+		public function mo2f_get_user_2fa_status_html( $user_id ) {
+			global $mo2fdb_queries;
+			$user = get_userdata( $user_id );
+			if ( ! $user ) {
+				return '';
+			}
+			$method     = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user_id );
+			$configured = ! empty( $method ) && $mo2fdb_queries->mo2f_user_has_completed_2fa_setup( $user_id );
+			$required   = (int) MoWpnsUtility::get_mo2f_db_option( 'mo2f_activate_plugin', 'site_option' ) === 1 && ( new \TwoFA\Handler\Mo2f_Main_Handler() )->mo2f_is_twofa_required_for_user( $user );
+			$method     = $method ? MoWpnsConstants::mo2f_convert_method_name( $method, 'cap_to_small' ) : '';
+
+			if ( $configured && ! $required && \TwoFA\Handler\Mo2f_Main_Handler::mo2f_user_has_opted_in( $user_id ) ) {
+				/* translators: %s: 2FA method name. */
+				$status = sprintf( __( 'Optional – set up (%s)', 'miniorange-2-factor-authentication' ), $method );
+			} elseif ( $configured ) {
+				/* translators: %s: 2FA method name. */
+				$status = sprintf( __( 'Configured (%s)', 'miniorange-2-factor-authentication' ), $method );
+			} elseif ( $required ) {
+				$status = __( 'Required – not set up', 'miniorange-2-factor-authentication' );
+			} else {
+				$status = __( 'Not required', 'miniorange-2-factor-authentication' );
+			}
+
+			$remaining = MoWpnsUtility::mo2f_get_account_lockout_remaining( $user_id );
+			if ( $remaining > 0 ) {
+				$minutes = (int) ceil( $remaining / 60 );
+				/* translators: %d: minutes remaining in the lockout. */
+				$locked = sprintf( _n( 'Locked (%d min left)', 'Locked (%d mins left)', $minutes, 'miniorange-2-factor-authentication' ), $minutes );
+				return '<strong class="mo2f-user-2fa-locked" style="color:#b32d2e;">' . esc_html( $locked ) . '</strong><br>' . esc_html( $status );
+			}
+			return esc_html( $status );
+		}
+
 		/**
 		 * Get mapped user profile column
 		 *
@@ -823,18 +1053,8 @@ if ( ! class_exists( 'Miniorange_TwoFactor' ) ) {
 		 * @return string
 		 */
 		public function mo2f_mapped_email_column_content( $value, $column_name, $user_id ) {
-			global $mo2fdb_queries;
-			$current_method = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user_id );
-			if ( ! $current_method ) {
-				$check_if_skipped = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_2factor_enable_2fa_byusers', $user_id );
-				if ( ! (int) $check_if_skipped ) {
-					$current_method = 'Two-Factor skipped by user';
-				} else {
-					$current_method = 'Not Registered for 2FA';
-				}
-			}
 			if ( 'current_method' === $column_name ) {
-				return $current_method;
+				return $this->mo2f_get_user_2fa_status_html( $user_id );
 			}
 			return $value;
 		}

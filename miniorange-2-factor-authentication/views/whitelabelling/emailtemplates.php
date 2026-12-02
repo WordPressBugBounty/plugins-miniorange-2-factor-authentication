@@ -22,6 +22,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 <div class="mo2f-settings-div mo2f-section">
 	<div class="mo2f-section-head">
 		<h2><?php esc_html_e( 'Setup Custom Email Templates', 'miniorange-2-factor-authentication' ); ?></h2>
+		<p>
+			<button type="button" id="mo2f_send_test_email_button" class="mo2f-reset-settings-button" data-nonce="<?php echo esc_attr( wp_create_nonce( 'mo2f-send-test-email' ) ); ?>"><?php esc_html_e( 'Send test email', 'miniorange-2-factor-authentication' ); ?></button>
+			<span id="mo2f_send_test_email_result" class="ml-mo-4" role="status"></span>
+		</p>
+		<p class="mo2f-setting-desc">
+			<?php
+			/* translators: %s: current admin's email address. */
+			printf( esc_html__( 'Sends a short test email to %s using the same sender as OTP over Email.', 'miniorange-2-factor-authentication' ), esc_html( wp_get_current_user()->user_email ) );
+			?>
+		</p>
 	</div>
 	<div style="padding:0 18px 18px;">
 <?php
@@ -112,6 +122,18 @@ foreach ( $mo2f_email_templates as $mo2f_content ) {
 </div>
 <script>
 	jQuery("#mo_2fa_white_labelling").addClass("side-nav-active");
+	jQuery("#mo2f_send_test_email_button").on("click", function () {
+		var $button = jQuery(this), $result = jQuery("#mo2f_send_test_email_result");
+		$button.prop("disabled", true);
+		$result.css("color", "").text(<?php echo wp_json_encode( __( 'Sending...', 'miniorange-2-factor-authentication' ) ); ?>);
+		jQuery.post(ajaxurl, { action: "mo2f_send_test_email", nonce: $button.data("nonce") }, function (response) {
+			$result.css("color", response && response.success ? "#1e7e34" : "#b32d2e").text(response && response.data ? response.data : <?php echo wp_json_encode( __( 'Something went wrong. Please try again.', 'miniorange-2-factor-authentication' ) ); ?>);
+		}).fail(function () {
+			$result.css("color", "#b32d2e").text(<?php echo wp_json_encode( __( 'Something went wrong. Please try again.', 'miniorange-2-factor-authentication' ) ); ?>);
+		}).always(function () {
+			$button.prop("disabled", false);
+		});
+	});
 	// Visual/Code is one global per-user WP setting, not per-editor, so force these
 	// back to Visual via a real click on the tab button (switchEditors.go() didn't
 	// reliably stick) without touching that setting for editors elsewhere.

@@ -123,14 +123,50 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 				}
 			}
 			if ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-				// The left-most entry is the original client, by convention -- each
-				// proxy in the chain appends its own address to the right.
-				$candidate = self::get_unique_ip( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
-				if ( self::mo2f_is_valid_ip( $candidate ) ) {
-					return $candidate;
+				$chain = array_map( 'trim', explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) ) );
+				for ( $i = count( $chain ) - 1; $i >= 0; --$i ) {
+					if ( ! self::mo2f_is_valid_ip( $chain[ $i ] ) ) {
+						break;
+					}
+					if ( ! self::mo2f_ip_is_trusted_proxy( $chain[ $i ] ) || 0 === $i ) {
+						return $chain[ $i ];
+					}
 				}
 			}
 			return '';
+		}
+
+		/**
+		 * Cloudflare's published edge IP ranges, trusted when "My site is behind Cloudflare" is on.
+		 *
+		 * @return array
+		 */
+		public static function mo2f_get_cloudflare_ip_ranges() {
+			$ranges = array(
+				'173.245.48.0/20',
+				'103.21.244.0/22',
+				'103.22.200.0/22',
+				'103.31.4.0/22',
+				'141.101.64.0/18',
+				'108.162.192.0/18',
+				'190.93.240.0/20',
+				'188.114.96.0/20',
+				'197.234.240.0/22',
+				'198.41.128.0/17',
+				'162.158.0.0/15',
+				'104.16.0.0/13',
+				'104.24.0.0/14',
+				'172.64.0.0/13',
+				'131.0.72.0/22',
+				'2400:cb00::/32',
+				'2606:4700::/32',
+				'2803:f800::/32',
+				'2405:b500::/32',
+				'2405:8100::/32',
+				'2a06:98c0::/29',
+				'2c0f:f248::/32',
+			);
+			return (array) apply_filters( 'mo2f_cloudflare_ip_ranges', $ranges );
 		}
 
 		/**
@@ -144,10 +180,13 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 		 */
 		public static function mo2f_ip_is_trusted_proxy( $ip ) {
 			$configured = trim( (string) get_site_option( 'mo2f_trusted_proxy_ips', '' ) );
-			if ( '' === $configured ) {
+			$entries    = '' === $configured ? array() : preg_split( '/[\s,]+/', $configured, -1, PREG_SPLIT_NO_EMPTY );
+			if ( get_site_option( 'mo2f_trust_cloudflare' ) ) {
+				$entries = array_merge( $entries, self::mo2f_get_cloudflare_ip_ranges() );
+			}
+			if ( empty( $entries ) ) {
 				return false;
 			}
-			$entries = preg_split( '/[\s,]+/', $configured, -1, PREG_SPLIT_NO_EMPTY );
 			foreach ( $entries as $entry ) {
 				$entry = trim( $entry );
 				if ( '' === $entry ) {
@@ -794,7 +833,7 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 				// from the dashboard setup/test-2FA flow has nowhere useful to be
 				// redirected to, so that case keeps the existing in-modal message.
 				if ( ! is_user_logged_in() ) {
-					$response['redirect'] = add_query_arg( 'mo2f_locked', '1', wp_login_url() );
+					$response['redirect'] = add_query_arg( 'mo2f_locked', time() + MoWpnsConstants::MO2F_LOGIN_LOCKOUT_DURATION, wp_login_url() );
 				}
 				wp_send_json_error( $response );
 			}
@@ -893,11 +932,32 @@ if ( ! class_exists( 'MoWpnsUtility' ) ) {
 			if ( self::mo2f_is_own_logged_in_session( $user_id ) ) {
 				return 0;
 			}
-			$locked_until = get_transient( 'mo2f_login_lockout_' . $user_id );
-			if ( $locked_until && $locked_until > time() ) {
-				return (int) ( $locked_until - time() );
+			return self::mo2f_get_account_lockout_remaining( $user_id );
+		}
+
+		/**
+		 * Returns the seconds left on an account's 2FA lockout regardless of who is asking.
+		 *
+		 * @param int $user_id User id to check.
+		 * @return int
+		 */
+		public static function mo2f_get_account_lockout_remaining( $user_id ) {
+			$locked_until = (int) get_transient( 'mo2f_login_lockout_' . $user_id );
+			if ( $locked_until > time() ) {
+				return $locked_until - time();
 			}
 			return 0;
+		}
+
+		/**
+		 * Clears an account's 2FA lockout and its attempt counters.
+		 *
+		 * @param int $user_id User id to unlock.
+		 * @return void
+		 */
+		public static function mo2f_clear_login_lockout( $user_id ) {
+			delete_transient( 'mo2f_login_lockout_' . $user_id );
+			self::mo2f_reset_login_attempts( $user_id );
 		}
 
 		/**

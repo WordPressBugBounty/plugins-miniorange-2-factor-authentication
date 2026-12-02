@@ -53,6 +53,8 @@ if ( ! class_exists( 'MoWpnsConstants' ) ) {
 		const GRACE_PERIOD_UNIT_DAYS          = 'days';
 		const GRACE_PERIOD_ACTION_BLOCK       = 'block_user_login';
 		const GRACE_PERIOD_ACTION_ENFORCE_2FA = 'enforce_2fa';
+		const GRACE_REMINDER_LOGIN_PAGE       = 'login_page';
+		const GRACE_REMINDER_DASHBOARD_NOTICE = 'dashboard_notice';
 		const DEFAULT_CUSTOMER_KEY  = '16555';
 		const DEFAULT_API_KEY       = 'fFd2XcvTGDemZvbw1bcUesNJWEqKbbUq';
 		const DB_VERSION            = 201;

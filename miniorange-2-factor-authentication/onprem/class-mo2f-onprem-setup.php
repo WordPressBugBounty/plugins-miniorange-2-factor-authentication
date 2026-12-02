@@ -252,7 +252,7 @@ if ( ! class_exists( 'Mo2f_Onprem_Setup' ) ) {
 				$question_key = 'kba_q' . $i;
 				$answer_key   = 'kba_a' . $i;
 				if ( isset( $kba_ques_ans[ $question_key ] ) && isset( $kba_ques_ans[ $answer_key ] ) ) {
-					$answer = wp_hash_password( strtolower( $kba_ques_ans[ $answer_key ] ) );
+					$answer = wp_hash_password( MO2f_Utility::mo2f_kba_lowercase( $kba_ques_ans[ $answer_key ] ) );
 					$question_answer[ $kba_ques_ans[ $question_key ] ] = $answer;
 				}
 			}

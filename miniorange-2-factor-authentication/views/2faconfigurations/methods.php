@@ -22,7 +22,8 @@ if ( current_user_can( 'manage_options' ) ) {
 		</div>
 
 		<p class="mo2f-plugin-value-hint">
-			<?php esc_html_e( 'Free methods below are enabled automatically for every user role. Upgrade to pick specific methods or set different methods per role.', 'miniorange-2-factor-authentication' ); ?>
+			<?php esc_html_e( 'Free methods below are enabled for every user role. Upgrade to set different methods per role.', 'miniorange-2-factor-authentication' ); ?>
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=mo2f-setup-wizard&current-step=login_methods' ) ); ?>"><?php esc_html_e( 'Choose the free methods in the setup wizard.', 'miniorange-2-factor-authentication' ); ?></a>
 		</p>
 
 		<div class="mo2f-settings-items flex" id="mo2f_all_2fa_methods_div">
@@ -51,7 +52,7 @@ if ( current_user_can( 'manage_options' ) ) {
 					foreach ( $mo2f_method_group as $mo2f_method ) {
 						$mo2f_is_method_premium_locked = ! empty( $mo2f_two_factor_methods_details[ $mo2f_method ]['crown'] );
 						?>
-						<div class="mo2f-method-tile <?php echo $mo2f_is_method_premium_locked ? '' : 'enabled'; ?>" data-method="<?php echo esc_attr( $mo2f_method ); ?>">
+						<div class="mo2f-method-tile <?php echo $mo2f_is_method_premium_locked || in_array( $mo2f_method, $mo2f_disabled_free_methods, true ) ? '' : 'enabled'; ?>" data-method="<?php echo esc_attr( $mo2f_method ); ?>">
 							<div class="mo2f-method-icon mo2f-method-icon-quick-setup">
 								<?php
 								if ( MoWpnsConstants::OTP_OVER_WHATSAPP === $mo2f_method ) {
@@ -69,12 +70,15 @@ if ( current_user_can( 'manage_options' ) ) {
 									<?php if ( $mo2f_is_method_premium_locked ) : ?>
 										<span class="mo2f-method-badge mo2f-method-badge--premium"><?php echo esc_html__( 'Premium', 'miniorange-2-factor-authentication' ); ?></span>
 									<?php else : ?>
-										<span class="mo2f-method-badge"><?php echo esc_html__( 'Enabled', 'miniorange-2-factor-authentication' ); ?></span>
+										<span class="mo2f-method-badge"><?php echo in_array( $mo2f_method, $mo2f_disabled_free_methods, true ) ? esc_html__( 'Disabled', 'miniorange-2-factor-authentication' ) : esc_html__( 'Enabled', 'miniorange-2-factor-authentication' ); ?></span>
 									<?php endif; ?>
 								</div>
 								<p class="mo2f-method-hint"><?php echo esc_html( isset( $mo2f_method_hints[ $mo2f_method ] ) ? $mo2f_method_hints[ $mo2f_method ] : '' ); ?></p>
-								<?php if ( ! $mo2f_is_method_premium_locked && ! empty( $mo2f_show_cloud_login_notice ) && in_array( $mo2f_method, array( MoWpnsConstants::OTP_OVER_SMS, MoWpnsConstants::OTP_OVER_EMAIL, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true ) ) : ?>
+								<?php if ( ! $mo2f_is_method_premium_locked && ! empty( $mo2f_show_cloud_login_notice ) && in_array( $mo2f_method, array( MoWpnsConstants::OTP_OVER_SMS, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true ) ) : ?>
 									<p class="mo2f-method-login-notice"><?php esc_html_e( 'You need to log in to your miniOrange account first to use this method.', 'miniorange-2-factor-authentication' ); ?></p>
+								<?php endif; ?>
+								<?php if ( ! empty( $mo2f_show_cloud_login_notice ) && MoWpnsConstants::OTP_OVER_EMAIL === $mo2f_method ) : ?>
+									<p class="mo2f-method-hint"><?php esc_html_e( 'Emails are sent through your WordPress mail. If they do not arrive, configure an SMTP plugin.', 'miniorange-2-factor-authentication' ); ?></p>
 								<?php endif; ?>
 							</div>
 							<?php if ( $mo2f_is_method_premium_locked ) : ?>

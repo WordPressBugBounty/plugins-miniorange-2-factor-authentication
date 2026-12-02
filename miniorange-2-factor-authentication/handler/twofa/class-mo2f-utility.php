@@ -63,6 +63,33 @@ if ( ! class_exists( 'MO2f_Utility' ) ) {
 			}
 			return false;
 		}
+
+		/**
+		 * Lower-cases a security question answer, multibyte-safe when mbstring is available.
+		 *
+		 * @param string $answer Answer.
+		 * @return string
+		 */
+		public static function mo2f_kba_lowercase( $answer ) {
+			$answer = (string) $answer;
+			return function_exists( 'mb_strtolower' ) ? mb_strtolower( $answer, 'UTF-8' ) : strtolower( $answer );
+		}
+
+		/**
+		 * Checks a submitted security question answer against its stored hash.
+		 *
+		 * @param string $answer Submitted answer.
+		 * @param string $hash Stored answer hash.
+		 * @return bool
+		 */
+		public static function mo2f_kba_check_answer( $answer, $hash ) {
+			$normalized = self::mo2f_kba_lowercase( $answer );
+			if ( wp_check_password( $normalized, $hash ) ) {
+				return true;
+			}
+			$legacy = strtolower( (string) $answer );
+			return $legacy !== $normalized && wp_check_password( $legacy, $hash );
+		}
 		/**
 		 * It is for curl function
 		 *
@@ -268,12 +295,19 @@ if ( ! class_exists( 'MO2f_Utility' ) ) {
 		}
 
 		/**
-		 * Encrypts a Google Authenticator secret for storage. The 'enc:' prefix
-		 * makes an already-encrypted value unambiguously distinguishable from a
-		 * legacy plaintext secret (always a bare Base32 string, never containing
-		 * a colon) read back by mo2f_decrypt_ga_secret().
+		 * Whether a value is a usable Base32 Google Authenticator secret.
 		 *
-		 * @param string $secret The plaintext secret.
+		 * @param string $secret Secret.
+		 * @return bool
+		 */
+		public static function mo2f_is_valid_ga_secret( $secret ) {
+			return is_string( $secret ) && 1 === preg_match( '/^[A-Z2-7]{16,128}$/', strtoupper( $secret ) );
+		}
+
+		/**
+		 * Encrypts a Google Authenticator secret for storage.
+		 *
+		 * @param string $secret Secret.
 		 * @return string
 		 */
 		public static function mo2f_encrypt_ga_secret( $secret ) {
@@ -303,8 +337,15 @@ if ( ! class_exists( 'MO2f_Utility' ) ) {
 				$decrypted = self::decrypt_data( substr( $stored_value, 4 ), self::mo2f_get_ga_secret_key() );
 				if ( '' === $decrypted ) {
 					self::mo2f_debug_file( 'Failed to decrypt Google Authenticator secret for user_id-' . $user_id . ' (corrupted data or lost encryption key).' );
+				} elseif ( ! self::mo2f_is_valid_ga_secret( $decrypted ) ) {
+					self::mo2f_debug_file( 'Stored Google Authenticator secret is not valid Base32 for user_id-' . $user_id . '.' );
+					return '';
 				}
 				return $decrypted;
+			}
+			if ( ! self::mo2f_is_valid_ga_secret( $stored_value ) ) {
+				self::mo2f_debug_file( 'Ignoring a stored Google Authenticator secret that is not valid Base32 for user_id-' . $user_id . '.' );
+				return '';
 			}
 			if ( $user_id ) {
 				update_user_meta( $user_id, 'mo2f_secret_ga', self::mo2f_encrypt_ga_secret( $stored_value ) );

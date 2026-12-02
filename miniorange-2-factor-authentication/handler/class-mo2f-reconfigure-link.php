@@ -49,8 +49,8 @@ if ( ! class_exists( 'Mo2f_Reconfigure_Link' ) ) {
 			$redirect_to        = isset( $post['redirect_to'] ) ? esc_url_raw( wp_unslash( $post['redirect_to'] ) ) : null;
 			$twofa_method       = isset( $post['mo2f_login_method'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_login_method'] ) ) : null;
 			$common_helper      = new Mo2f_Common_Helper();
-			$user_id            = $common_helper->mo2f_get_current_user_id( $session_id_encrypt );
-			$currentuser        = get_user_by( 'id', $user_id );
+			$currentuser        = $common_helper->mo2f_get_session_user_or_exit( $session_id_encrypt );
+			$user_id            = $currentuser->ID;
 			if ( ! Mo2f_Common_Helper::mo2f_user_role_allows_self_service_reset( $user_id ) ) {
 				$mo2f_title         = __( 'Account recovery could not be sent', 'miniorange-2-factor-authentication' );
 				$mo2f_message       = __( 'Self-service account recovery is not available for your account. Please contact your site administrator.', 'miniorange-2-factor-authentication' );

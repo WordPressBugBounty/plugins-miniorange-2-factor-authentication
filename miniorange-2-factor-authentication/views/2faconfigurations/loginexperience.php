@@ -57,6 +57,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<div class="justify-start <?php echo $mo2f_enable_custom_redirect ? 'flex' : 'hidden'; ?>" id="mo2f_enable_custom_redirect_save"><div class="mo2f_enable_custom_redirect_save_button"><button id="mo2f_enable_custom_redirect_save_button" class="mo2f-save-settings-button"><?php esc_html_e( 'Save Settings', 'miniorange-2-factor-authentication' ); ?></button></div></div>
 	</div>
 
+	<?php $mo2f_redirect_after_setup_url = (string) get_site_option( 'mo2f_redirect_after_setup_url', '' ); ?>
+	<div class="mo2f-setting-row">
+		<div class="mo2f-setting-main">
+			<span class="mo2f-setting-title"><?php esc_html_e( 'After setting up 2FA, send users to', 'miniorange-2-factor-authentication' ); ?></span>
+		</div>
+		<div class="mo2f-setting-control">
+			<p class="mo2f-setting-desc"><?php esc_html_e( 'Applies when users finish setting up 2FA at login or from the front-end setup page. A redirect_after value on the [mo2f_2fa_setup] shortcode takes priority.', 'miniorange-2-factor-authentication' ); ?></p>
+		</div>
+	</div>
+	<div class="mo2f-sub-settings-div mo2f-sub-panel flex" id="mo2f_redirect_after_setup_settings">
+		<div>
+			<table class="my-mo-3 w-5/6" id="mo2f_redirect_after_setup_table">
+				<tr><td><div class="my-mo-3"><input type="radio" name="mo2f_redirect_after_setup" value="default" <?php checked( '' === $mo2f_redirect_after_setup_url ); ?>/><?php esc_html_e( 'Where they were going (default)', 'miniorange-2-factor-authentication' ); ?></div></td><td></td></tr>
+				<tr><td><div class="my-mo-3"><input type="radio" name="mo2f_redirect_after_setup" value="url" <?php checked( '' !== $mo2f_redirect_after_setup_url ); ?>/><?php esc_html_e( 'A specific URL on this site:', 'miniorange-2-factor-authentication' ); ?></div></td><td><input type="text" class="mo2f-redirection-field" id="mo2f_redirect_after_setup_url" placeholder="<?php echo esc_attr( home_url( '/' ) ); ?>" value="<?php echo esc_attr( $mo2f_redirect_after_setup_url ); ?>"></td></tr>
+			</table>
+		</div>
+		<div class="justify-start flex" id="mo2f_redirect_after_setup_save"><div><button id="mo2f_redirect_after_setup_save_button" class="mo2f-save-settings-button"><?php esc_html_e( 'Save Settings', 'miniorange-2-factor-authentication' ); ?></button></div></div>
+	</div>
+
 	<div class="mo2f-setting-row">
 		<div class="mo2f-setting-main">
 			<span class="mo2f-setting-title"><?php esc_html_e( 'Enable Email Magic Link Login', 'miniorange-2-factor-authentication' ); ?></span>
@@ -84,6 +103,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 				?>
 		</div>
 		<div class="justify-start flex" id="mo2f_enable_magic_link_login_save"><div><button id="mo2f_enable_magic_link_login_save_button" class="mo2f-save-settings-button"><?php esc_html_e( 'Save Settings', 'miniorange-2-factor-authentication' ); ?></button></div></div>
+	</div>
+
+	<div class="mo2f-setting-row">
+		<div class="mo2f-setting-main">
+			<span class="mo2f-setting-title"><?php esc_html_e( 'Show "Log in with a passkey" on login forms', 'miniorange-2-factor-authentication' ); ?></span>
+		</div>
+		<div class="mo2f-setting-control">
+			<label class="mo2f_checkbox_container"><input type="checkbox" id="mo2f_passkey_login_button" <?php checked( (bool) get_site_option( 'mo2f_passkey_login_button' ) ); ?>/><span class="mo2f-settings-checkmark"></span></label>
+			<p class="mo2f-setting-desc"><?php esc_html_e( 'Adds a passwordless "Log in with a passkey" button to wp-login.php and the WooCommerce login form. Users who have registered a passkey can sign in with it alone; a verified passkey counts as both factors. The button is hidden in browsers without passkey support.', 'miniorange-2-factor-authentication' ); ?></p>
+		</div>
 	</div>
 
 	<div class="mo2f-setting-row">

@@ -42,7 +42,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 					if ( $mo2f_account_connected ) {
 						esc_html_e( 'Connected -- Email and SMS OTPs are delivered through your miniOrange account.', 'miniorange-2-factor-authentication' );
 					} else {
-						esc_html_e( 'Required to deliver Email and SMS OTPs. Free to create, and includes 10 free email transactions.', 'miniorange-2-factor-authentication' );
+						esc_html_e( 'Required for SMS OTPs. Without an account, Email OTPs are sent through your WordPress mail.', 'miniorange-2-factor-authentication' );
 					}
 					?>
 				</div>
@@ -62,6 +62,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 						printf( esc_html__( '%d role(s) required', 'miniorange-2-factor-authentication' ), count( $mo2f_required_roles ) );
 					} else {
 						esc_html_e( 'No roles are required to have 2FA yet', 'miniorange-2-factor-authentication' );
+					}
+					if ( $mo2f_excluded_total > 0 ) {
+						echo ' &middot; ';
+						/* Translators: %d: number of users excluded from 2FA. */
+						printf( esc_html__( '%d user(s) excluded', 'miniorange-2-factor-authentication' ), (int) $mo2f_excluded_total );
 					}
 					?>
 				</div>
@@ -172,6 +177,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<div class="mo2f-dash-qa-txt"><b><?php esc_html_e( 'Add another login method', 'miniorange-2-factor-authentication' ); ?></b><span><?php esc_html_e( 'SMS, WhatsApp, Push (Premium)', 'miniorange-2-factor-authentication' ); ?></span></div>
 				<span class="mo2f-dash-qa-arrow">&rarr;</span>
 			</a>
+			<?php if ( ! $mo2f_lv_needed ) : ?>
+			<a class="mo2f-dash-qa-row" id="mo2f_launch_setup_wizard" href="<?php echo esc_url( admin_url( 'admin.php?page=mo2f-setup-wizard' ) ); ?>">
+				<span class="mo2f-dash-qa-ico">&#129668;</span>
+				<div class="mo2f-dash-qa-txt"><b><?php esc_html_e( 'Launch setup wizard', 'miniorange-2-factor-authentication' ); ?></b><span><?php esc_html_e( 'Login methods, required users, your own 2FA', 'miniorange-2-factor-authentication' ); ?></span></div>
+				<span class="mo2f-dash-qa-arrow">&rarr;</span>
+			</a>
+			<?php endif; ?>
 			<a class="mo2f-dash-qa-row" href="<?php echo esc_url( admin_url( 'admin.php?page=mo_2fa_white_labelling' ) ); ?>">
 				<span class="mo2f-dash-qa-ico">&#127912;</span>
 				<div class="mo2f-dash-qa-txt"><b><?php esc_html_e( 'Customize the login screen', 'miniorange-2-factor-authentication' ); ?></b><span><?php esc_html_e( 'Logo, colors, email templates', 'miniorange-2-factor-authentication' ); ?></span></div>

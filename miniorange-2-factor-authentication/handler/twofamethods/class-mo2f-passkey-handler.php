@@ -46,6 +46,34 @@ if ( ! class_exists( 'Mo2f_PASSKEY_Handler' ) ) {
 		const CREDENTIALS_META_KEY = 'mo2f_passkey_credentials';
 
 		/**
+		 * Max passwordless passkey sign-in starts per IP within LOGIN_RATE_WINDOW.
+		 *
+		 * @var int
+		 */
+		const LOGIN_RATE_LIMIT = 60;
+
+		/**
+		 * Max failed passwordless passkey sign-ins per IP within LOGIN_RATE_WINDOW.
+		 *
+		 * @var int
+		 */
+		const LOGIN_FAIL_LIMIT = 10;
+
+		/**
+		 * Passwordless passkey login rate-limit window, in seconds.
+		 *
+		 * @var int
+		 */
+		const LOGIN_RATE_WINDOW = 600;
+
+		/**
+		 * Lifetime of a passwordless passkey login challenge, in seconds.
+		 *
+		 * @var int
+		 */
+		const LOGIN_CHALLENGE_TTL = 120;
+
+		/**
 		 * Class Mo2f_PASSKEY_Handler constructor
 		 */
 		public function __construct() {
@@ -185,7 +213,7 @@ if ( ! class_exists( 'Mo2f_PASSKEY_Handler' ) ) {
 			$common_helper = new Mo2f_Common_Helper();
 			$inline_helper = new Mo2f_Inline_Popup();
 			$common_helper->mo2f_inline_css_and_js();
-			$html  = \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype() . '<html><head><meta charset="utf-8"/>
+			$html  = \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype() . \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag() . '<head><meta charset="utf-8"/>
 			<meta http-equiv="X-UA-Compatible" content="IE=edge">
 			<meta name="viewport" content="width=device-width, initial-scale=1">
 			</head><body>';
@@ -361,6 +389,10 @@ if ( ! class_exists( 'Mo2f_PASSKEY_Handler' ) ) {
 				wp_send_json_error( __( 'Unauthorized.', 'miniorange-2-factor-authentication' ) );
 				return;
 			}
+			if ( ! Mo2f_Common_Helper::mo2f_is_method_allowed_for_user( $user->ID, MoWpnsConstants::PASSKEY ) ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::METHOD_TURNED_OFF ) );
+				return;
+			}
 			if ( ! is_user_logged_in() ) {
 				$common_helper = new Mo2f_Common_Helper();
 				if ( $common_helper->mo2f_is_2fa_set( $user->ID ) ) {
@@ -378,7 +410,7 @@ if ( ! class_exists( 'Mo2f_PASSKEY_Handler' ) ) {
 			);
 			try {
 				$webauthn    = $this->mo2f_get_webauthn();
-				$create_args = $webauthn->getCreateArgs( (string) $user->ID, $user->user_login, $user->display_name, 60, false, false, null, $exclude_ids );
+				$create_args = $webauthn->getCreateArgs( (string) $user->ID, $user->user_login, $user->display_name, 60, 'preferred', false, null, $exclude_ids );
 			} catch ( \Throwable $e ) {
 				MO2f_Utility::mo2f_debug_file(
 					'Passkey registration options error - User_Id-' . $user->ID
@@ -662,6 +694,313 @@ if ( ! class_exists( 'Mo2f_PASSKEY_Handler' ) ) {
 			MO2f_Utility::mo2f_debug_file( 'Passkey login_validate - SUCCESS for User_Id-' . $user->ID . ' new_sign_count=' . ( null !== $new_sign_count ? $new_sign_count : '(unchanged)' ) );
 			$common_helper->mo2f_update_current_user_status( $session_id_encrypt );
 			wp_send_json_success( 'VALIDATED_SUCCESS' );
+		}
+
+		/**
+		 * Whether the "Log in with a passkey" button is enabled and usable on this site.
+		 *
+		 * @return bool
+		 */
+		public function mo2f_is_passwordless_login_enabled() {
+			return (bool) get_site_option( 'mo2f_passkey_login_button' ) && $this->mo2f_is_available();
+		}
+
+		/**
+		 * Renders the "Log in with a passkey" button on wp-login.php.
+		 *
+		 * @return void
+		 */
+		public function mo2f_render_login_button() {
+			$redirect_to = isset( $_REQUEST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only, validated before use.
+			$this->mo2f_print_login_button( 'wp-login', $redirect_to );
+		}
+
+		/**
+		 * Renders the "Log in with a passkey" button on the WooCommerce login form.
+		 *
+		 * @return void
+		 */
+		public function mo2f_render_wc_login_button() {
+			$redirect_to = '';
+			if ( ! empty( $_REQUEST['redirect_to'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only, validated before use.
+				$redirect_to = esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only, validated before use.
+			} elseif ( function_exists( 'wc_get_page_permalink' ) ) {
+				$redirect_to = wc_get_page_permalink( 'myaccount' );
+			}
+			$this->mo2f_print_login_button( 'woocommerce', $redirect_to );
+		}
+
+		/**
+		 * Prints the passkey login button markup and enqueues its script.
+		 *
+		 * @param string $context     Login form context ('wp-login'|'woocommerce').
+		 * @param string $redirect_to Default redirect URL.
+		 * @return void
+		 */
+		private function mo2f_print_login_button( $context, $redirect_to ) {
+			if ( is_user_logged_in() || ! $this->mo2f_is_passwordless_login_enabled() ) {
+				return;
+			}
+			if ( ! wp_script_is( 'mo2f-passkey-login', 'enqueued' ) ) {
+				wp_enqueue_script( 'mo2f-passkey-login', plugins_url( '/includes/js/mo2f-passkey-login.js', dirname( __DIR__ ) ), array(), MO2F_VERSION, true );
+				wp_localize_script(
+					'mo2f-passkey-login',
+					'mo2fPasskeyLogin',
+					array(
+						'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
+						'nonce'         => wp_create_nonce( 'mo-two-factor-ajax-nonce' ),
+						'workingText'   => __( 'Waiting for your passkey...', 'miniorange-2-factor-authentication' ),
+						'cancelledText' => __( 'The passkey request was cancelled or timed out. Please try again.', 'miniorange-2-factor-authentication' ),
+						'errorText'     => __( 'Passkey sign-in failed. Please try again or log in with your password.', 'miniorange-2-factor-authentication' ),
+					)
+				);
+			}
+			$button_class = 'woocommerce' === $context ? 'woocommerce-button button mo2f-passkey-login-button' : 'button button-large mo2f-passkey-login-button';
+			?>
+			<div class="mo2f-passkey-login" data-context="<?php echo esc_attr( $context ); ?>" data-redirect="<?php echo esc_url( $redirect_to ); ?>" style="display:none;clear:both;padding-top:16px;">
+				<p class="mo2f-passkey-login-separator" style="text-align:center;margin:0 0 12px;"><?php esc_html_e( 'or', 'miniorange-2-factor-authentication' ); ?></p>
+				<button type="button" class="<?php echo esc_attr( $button_class ); ?>" style="width:100%;justify-content:center;"><?php esc_html_e( 'Log in with a passkey', 'miniorange-2-factor-authentication' ); ?></button>
+				<p class="mo2f-passkey-login-status" role="alert" style="display:none;margin:8px 0 0;"></p>
+			</div>
+			<?php
+		}
+
+		/**
+		 * Whether the current IP has used up its passwordless passkey login budget.
+		 *
+		 * @return bool
+		 */
+		private function mo2f_passwordless_rate_limited() {
+			foreach ( array(
+				'start' => self::LOGIN_RATE_LIMIT,
+				'fail'  => self::LOGIN_FAIL_LIMIT,
+			) as $bucket => $limit ) {
+				$state = get_transient( $this->mo2f_passwordless_rate_key( $bucket ) );
+				if ( is_array( $state ) && isset( $state['count'], $state['reset'] ) && $state['reset'] > time() && $state['count'] >= $limit ) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * Counts one passwordless passkey sign-in start or failure against the current IP (fixed window).
+		 *
+		 * @param string $bucket Either 'start' or 'fail'.
+		 * @return void
+		 */
+		private function mo2f_passwordless_count_attempt( $bucket ) {
+			$key   = $this->mo2f_passwordless_rate_key( $bucket );
+			$state = get_transient( $key );
+			if ( ! is_array( $state ) || ! isset( $state['count'], $state['reset'] ) || $state['reset'] <= time() ) {
+				$state = array(
+					'count' => 0,
+					'reset' => time() + self::LOGIN_RATE_WINDOW,
+				);
+			}
+			++$state['count'];
+			set_transient( $key, $state, max( 1, $state['reset'] - time() ) );
+		}
+
+		/**
+		 * Rate-limit transient key for the current client IP.
+		 *
+		 * @param string $bucket Either 'start' or 'fail'.
+		 * @return string
+		 */
+		private function mo2f_passwordless_rate_key( $bucket ) {
+			return 'mo2f_passkey_login_rl_' . $bucket . '_' . md5( (string) \TwoFA\Helper\MoWpnsUtility::get_client_ip() );
+		}
+
+		/**
+		 * Logs and rejects a passwordless passkey login with a generic message.
+		 *
+		 * @param string $reason Internal reason, logged only.
+		 * @return void
+		 */
+		private function mo2f_passwordless_login_fail( $reason ) {
+			MO2f_Utility::mo2f_debug_file( 'Passkey passwordless login rejected - ' . $reason . ' User_IP-' . \TwoFA\Helper\MoWpnsUtility::get_client_ip() );
+			$this->mo2f_passwordless_count_attempt( 'fail' );
+			wp_send_json_error( __( 'Passkey sign-in failed. Please try again or log in with your password.', 'miniorange-2-factor-authentication' ) );
+		}
+
+		/**
+		 * AJAX (nopriv): builds WebAuthn assertion options for the passwordless login button.
+		 * With no username, allowCredentials is empty (discoverable credentials); with a
+		 * username, the user's credentials are offered, or deterministic decoy ids when the
+		 * user does not exist or has no passkeys, so the response never reveals either.
+		 *
+		 * @param array $post Post data.
+		 * @return void
+		 */
+		public function mo2f_passwordless_login_options( $post ) {
+			if ( ! $this->mo2f_is_passwordless_login_enabled() || is_user_logged_in() ) {
+				wp_send_json_error( __( 'Passkey sign-in is not available.', 'miniorange-2-factor-authentication' ) );
+				return;
+			}
+			if ( $this->mo2f_passwordless_rate_limited() ) {
+				wp_send_json_error( __( 'Too many passkey sign-in attempts from this network. Please wait a few minutes and try again.', 'miniorange-2-factor-authentication' ) );
+				return;
+			}
+			$this->mo2f_passwordless_count_attempt( 'start' );
+			$identifier     = isset( $post['mo2f_passkey_identifier'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_passkey_identifier'] ) ) : '';
+			$user_id        = 0;
+			$credential_ids = array();
+			if ( '' !== $identifier ) {
+				$user        = is_email( $identifier ) ? get_user_by( 'email', $identifier ) : get_user_by( 'login', $identifier );
+				$credentials = $user ? $this->mo2f_get_user_credentials( $user->ID ) : array();
+				if ( ! empty( $credentials ) ) {
+					$user_id = (int) $user->ID;
+					foreach ( $credentials as $credential ) {
+						$credential_ids[] = \lbuchs\WebAuthn\Binary\ByteBuffer::fromBase64Url( $credential['credential_id'] );
+					}
+				} else {
+					$user_id = -1;
+					$seed    = hash_hmac( 'sha512', 'mo2f_passkey_decoy|' . strtolower( $identifier ), wp_salt( 'auth' ), true );
+					$lengths = array( 16, 32, 64 );
+					$count   = 1 + ( ord( $seed[0] ) % 2 );
+					for ( $i = 0; $i < $count; $i++ ) {
+						$length           = $lengths[ ord( $seed[ $i + 1 ] ) % count( $lengths ) ];
+						$credential_ids[] = new \lbuchs\WebAuthn\Binary\ByteBuffer( substr( hash_hmac( 'sha512', 'mo2f_passkey_decoy|' . $i . '|' . strtolower( $identifier ), wp_salt( 'auth' ), true ), 0, $length ) );
+					}
+				}
+			}
+			try {
+				$webauthn = $this->mo2f_get_webauthn();
+				$get_args = $webauthn->getGetArgs( $credential_ids, 60, true, true, true, true, true, 'required' );
+			} catch ( \Throwable $e ) {
+				MO2f_Utility::mo2f_debug_file( 'Passkey passwordless login options error - ExceptionClass=' . get_class( $e ) . ' Error-' . $e->getMessage() );
+				wp_send_json_error( __( 'Could not start passkey sign-in. Please try again.', 'miniorange-2-factor-authentication' ) );
+				return;
+			}
+			$options = json_decode( wp_json_encode( $get_args ), true );
+			if ( empty( $options['publicKey']['challenge'] ) ) {
+				wp_send_json_error( __( 'Could not start passkey sign-in. Please try again.', 'miniorange-2-factor-authentication' ) );
+				return;
+			}
+			$request_id = wp_generate_password( 32, false );
+			set_transient(
+				'mo2f_passkey_login_' . hash( 'sha256', $request_id ),
+				array(
+					'challenge' => $options['publicKey']['challenge'],
+					'user_id'   => $user_id,
+				),
+				self::LOGIN_CHALLENGE_TTL
+			);
+			wp_send_json_success(
+				array(
+					'requestId' => $request_id,
+					'publicKey' => $options['publicKey'],
+				)
+			);
+		}
+
+		/**
+		 * AJAX (nopriv): verifies a passwordless passkey assertion and logs the user in.
+		 * A user-verified passkey assertion satisfies both factors.
+		 *
+		 * @param array $post Post data.
+		 * @return void
+		 */
+		public function mo2f_passwordless_login_verify( $post ) {
+			global $mo2f_mo_wpns_utility;
+			if ( ! $this->mo2f_is_passwordless_login_enabled() || is_user_logged_in() ) {
+				wp_send_json_error( __( 'Passkey sign-in is not available.', 'miniorange-2-factor-authentication' ) );
+				return;
+			}
+			if ( $this->mo2f_passwordless_rate_limited() ) {
+				wp_send_json_error( __( 'Too many passkey sign-in attempts from this network. Please wait a few minutes and try again.', 'miniorange-2-factor-authentication' ) );
+				return;
+			}
+			$request_id = isset( $post['mo2f_passkey_request_id'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_passkey_request_id'] ) ) : '';
+			$state      = false;
+			if ( '' !== $request_id ) {
+				$state_key = 'mo2f_passkey_login_' . hash( 'sha256', $request_id );
+				$state     = get_transient( $state_key );
+				delete_transient( $state_key );
+			}
+			if ( ! is_array( $state ) || empty( $state['challenge'] ) || ! isset( $state['user_id'] ) ) {
+				$this->mo2f_passwordless_login_fail( 'unknown or expired request id' );
+				return;
+			}
+			$assertion = isset( $post['mo2f_passkey_assertion'] ) ? json_decode( sanitize_text_field( wp_unslash( $post['mo2f_passkey_assertion'] ) ), true ) : null;
+			$fields    = array( 'clientDataJSON', 'authenticatorData', 'signature' );
+			$valid     = is_array( $assertion ) && ! empty( $assertion['id'] ) && is_string( $assertion['id'] ) && isset( $assertion['response'] ) && is_array( $assertion['response'] );
+			foreach ( $fields as $field ) {
+				$valid = $valid && ! empty( $assertion['response'][ $field ] ) && is_string( $assertion['response'][ $field ] );
+			}
+			if ( ! $valid ) {
+				$this->mo2f_passwordless_login_fail( 'malformed assertion payload' );
+				return;
+			}
+			$user_handle = ! empty( $assertion['response']['userHandle'] ) && is_string( $assertion['response']['userHandle'] ) ? (string) self::mo2f_base64url_decode( $assertion['response']['userHandle'] ) : '';
+			$user_id     = (int) $state['user_id'];
+			if ( 0 === $user_id ) {
+				$user_id = ctype_digit( $user_handle ) ? (int) $user_handle : 0;
+			} elseif ( '' !== $user_handle && (string) $user_id !== $user_handle ) {
+				$user_id = 0;
+			}
+			$user = $user_id > 0 ? get_user_by( 'id', $user_id ) : false;
+			if ( ! $user ) {
+				$this->mo2f_passwordless_login_fail( 'no user resolved for assertion' );
+				return;
+			}
+			$credentials    = $this->mo2f_get_user_credentials( $user->ID );
+			$credential_key = null;
+			foreach ( $credentials as $key => $credential ) {
+				if ( isset( $credential['credential_id'] ) && hash_equals( (string) $credential['credential_id'], $assertion['id'] ) ) {
+					$credential_key = $key;
+					break;
+				}
+			}
+			if ( null === $credential_key ) {
+				$this->mo2f_passwordless_login_fail( 'credential not registered to resolved user' );
+				return;
+			}
+			$matched = $credentials[ $credential_key ];
+			try {
+				$webauthn = $this->mo2f_get_webauthn();
+				$webauthn->processGet(
+					self::mo2f_base64url_decode( $assertion['response']['clientDataJSON'] ),
+					self::mo2f_base64url_decode( $assertion['response']['authenticatorData'] ),
+					self::mo2f_base64url_decode( $assertion['response']['signature'] ),
+					$matched['public_key'],
+					\lbuchs\WebAuthn\Binary\ByteBuffer::fromBase64Url( $state['challenge'] ),
+					isset( $matched['sign_count'] ) ? (int) $matched['sign_count'] : null,
+					true
+				);
+				$new_sign_count = $webauthn->getSignatureCounter();
+			} catch ( \Throwable $e ) {
+				$this->mo2f_passwordless_login_fail( 'verification failed for User_Id-' . $user->ID . ' ExceptionClass=' . get_class( $e ) . ' Error-' . $e->getMessage() );
+				return;
+			}
+			if ( $mo2f_mo_wpns_utility && $mo2f_mo_wpns_utility->mo2f_get_login_lockout_remaining( $user->ID ) > 0 ) {
+				$this->mo2f_passwordless_login_fail( 'account locked, User_Id-' . $user->ID );
+				return;
+			}
+			if ( is_multisite() && is_user_spammy( $user ) ) {
+				$this->mo2f_passwordless_login_fail( 'spammy user, User_Id-' . $user->ID );
+				return;
+			}
+			if ( apply_filters( 'mo2f_enterprise_plan_settings_filter', false, 'mo2f_check_session_details', array( 'user_id' => $user->ID ) ) ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SESSION_LIMIT_REACHED ) );
+				return;
+			}
+			$credentials[ $credential_key ]['sign_count']   = null !== $new_sign_count ? $new_sign_count : $matched['sign_count'];
+			$credentials[ $credential_key ]['last_used_at'] = time();
+			$this->mo2f_save_user_credentials( $user->ID, $credentials );
+			MO2f_Utility::mo2f_debug_file( 'Passkey passwordless login SUCCESS for User_Id-' . $user->ID . ' User_IP-' . \TwoFA\Helper\MoWpnsUtility::get_client_ip() );
+			$remember = isset( $post['mo2f_passkey_remember'] ) && 'true' === sanitize_text_field( wp_unslash( $post['mo2f_passkey_remember'] ) );
+			wp_set_current_user( $user->ID, $user->user_login );
+			wp_set_auth_cookie( $user->ID, $remember );
+			if ( apply_filters( 'mo2f_skip_other_2fa_after_login', true, $user ) ) {
+				remove_action( 'wp_login', array( 'WP2FA\Authenticator\Login', 'wp_login' ), 20 );
+			}
+			do_action( 'wp_login', $user->user_login, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+			$redirect_to                     = isset( $post['redirect_to'] ) ? esc_url_raw( wp_unslash( $post['redirect_to'] ) ) : '';
+			$GLOBALS['mo2f_is_ajax_request'] = true;
+			$common_helper                   = new Mo2f_Common_Helper();
+			$common_helper->mo2f_redirect_user_to( $user, $redirect_to );
 		}
 
 		/**

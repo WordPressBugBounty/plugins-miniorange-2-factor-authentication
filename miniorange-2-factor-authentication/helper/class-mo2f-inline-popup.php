@@ -37,10 +37,16 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 			global $mo2fdb_queries;
 			$current_user     = get_userdata( $current_user_id );
 			$common_helper    = new Mo2f_Common_Helper();
+			if ( ! $current_user ) {
+				$common_helper->mo2f_exit_on_expired_session();
+			}
 			$selected_methods = $common_helper->fetch_methods( $current_user );
 			$selected_methods = apply_filters( 'mo2f_basic_plan_settings_filter', $selected_methods, 'fetch_twofa_methods', array( 'user' => $current_user ) );
 			if ( ! \TwoFA\Handler\Twofa\Miniorange_Authentication::mo2f_is_customer_registered() ) {
-				$selected_methods = array_values( array_diff( $selected_methods, array( MoWpnsConstants::OTP_OVER_EMAIL, MoWpnsConstants::OUT_OF_BAND_EMAIL ) ) );
+				$selected_methods = array_values( array_diff( $selected_methods, array( MoWpnsConstants::OUT_OF_BAND_EMAIL ) ) );
+			}
+			if ( empty( $selected_methods ) ) {
+				$selected_methods = array( MoWpnsConstants::GOOGLE_AUTHENTICATOR );
 			}
 			if ( count( $selected_methods ) > 1 ) {
 				$this->mo2f_get_inline_select_method_form( $current_user, $login_message, $redirect_to, $session_id, $selected_methods );
@@ -67,7 +73,7 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 			$common_helper = new Mo2f_Common_Helper();
 			?>  
 		<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype. ?>
-		<html>
+		<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes escaped by get_language_attributes(). ?>
 			<head>
 				<meta charset="utf-8"/>
 				<meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -233,6 +239,7 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 								if ( get_site_option( 'mo2f_grace_period' ) && ( ! $check_grace_period->mo2f_is_grace_period_expired( $current_user ) ) ) {
 
 									?>
+										<p class="mo2f_grace_deadline_notice"><?php echo esc_html( $check_grace_period->mo2f_get_grace_deadline_message( $current_user ) ); ?></p>
 										<a href="#skiptwofactor" class="mo2f_footer_text mo2f_skip_2fa_link"><?php esc_html_e( 'Skip Two-Factor Setup', 'miniorange-2-factor-authentication' ); ?></a>
 										<br> 
 										<?php } ?>
@@ -324,12 +331,13 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 		 * @param string $redirect_to redirect url.
 		 * @param string $session_id_encrypt encrypted session id.
 		 * @param array  $codes Backup codes.
+		 * @param bool   $emailed Whether the codes were also emailed to the user.
 		 * @return void
 		 */
-		public function mo2f_show_generated_backup_codes_inline( $redirect_to, $session_id_encrypt, $codes ) {
+		public function mo2f_show_generated_backup_codes_inline( $redirect_to, $session_id_encrypt, $codes, $emailed = false ) {
 			?>
 			<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype. ?>
-			<html>
+			<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes escaped by get_language_attributes(). ?>
 			<head>
 				<meta charset="utf-8"/>
 				<meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -395,7 +403,13 @@ if ( ! class_exists( 'Mo2f_Inline_Popup' ) ) {
 								</div>
 		
 								<div class="mo2f-backup-code-description">
-									<?php esc_html_e( 'Please keep these codes in a safe place. Each code can only be used once. They have also been emailed to you.', 'miniorange-2-factor-authentication' ); ?>
+									<?php
+									if ( $emailed ) {
+										esc_html_e( 'Please keep these codes in a safe place. Each code can only be used once. They have also been emailed to you.', 'miniorange-2-factor-authentication' );
+									} else {
+										esc_html_e( 'Please keep these codes in a safe place. Each code can only be used once. Download, copy or print them now; they could not be emailed to you.', 'miniorange-2-factor-authentication' );
+									}
+									?>
 								</div>
 							</div>
 		

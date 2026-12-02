@@ -161,8 +161,11 @@ if ( current_user_can( 'manage_options' ) ) {
 								<?php endif; ?>
 							</div>
 							<p class="mo2f-method-hint"><?php echo esc_html( isset( $mo2f_method_hints[ $mo2f_method ] ) ? $mo2f_method_hints[ $mo2f_method ] : '' ); ?></p>
-							<?php if ( ! $mo2f_is_method_premium_locked && ! empty( $mo2f_show_cloud_login_notice ) && in_array( $mo2f_method, array( MoWpnsConstants::OTP_OVER_SMS, MoWpnsConstants::OTP_OVER_EMAIL, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true ) ) : ?>
+							<?php if ( ! $mo2f_is_method_premium_locked && ! empty( $mo2f_show_cloud_login_notice ) && in_array( $mo2f_method, array( MoWpnsConstants::OTP_OVER_SMS, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true ) ) : ?>
 								<p class="mo2f-method-login-notice"><?php esc_html_e( 'You need to log in to your miniOrange account first to use this method.', 'miniorange-2-factor-authentication' ); ?></p>
+							<?php endif; ?>
+							<?php if ( ! empty( $mo2f_show_cloud_login_notice ) && MoWpnsConstants::OTP_OVER_EMAIL === $mo2f_method ) : ?>
+								<p class="mo2f-method-hint"><?php esc_html_e( 'Emails are sent through your WordPress mail. If they do not arrive, configure an SMTP plugin.', 'miniorange-2-factor-authentication' ); ?></p>
 							<?php endif; ?>
 						</div>
 						<div class="mo2f-method-toggle">
@@ -216,8 +219,11 @@ if ( current_user_can( 'manage_options' ) ) {
 										<?php endif; ?>
 									</div>
 									<p class="mo2f-method-hint"><?php echo esc_html( isset( $mo2f_method_hints[ $mo2f_method ] ) ? $mo2f_method_hints[ $mo2f_method ] : '' ); ?></p>
-									<?php if ( ! $mo2f_is_method_premium_locked && ! empty( $mo2f_show_cloud_login_notice ) && in_array( $mo2f_method, array( MoWpnsConstants::OTP_OVER_SMS, MoWpnsConstants::OTP_OVER_EMAIL, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true ) ) : ?>
+									<?php if ( ! $mo2f_is_method_premium_locked && ! empty( $mo2f_show_cloud_login_notice ) && in_array( $mo2f_method, array( MoWpnsConstants::OTP_OVER_SMS, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true ) ) : ?>
 										<p class="mo2f-method-login-notice"><?php esc_html_e( 'You need to log in to your miniOrange account first to use this method.', 'miniorange-2-factor-authentication' ); ?></p>
+									<?php endif; ?>
+									<?php if ( ! empty( $mo2f_show_cloud_login_notice ) && MoWpnsConstants::OTP_OVER_EMAIL === $mo2f_method ) : ?>
+										<p class="mo2f-method-hint"><?php esc_html_e( 'Emails are sent through your WordPress mail. If they do not arrive, configure an SMTP plugin.', 'miniorange-2-factor-authentication' ); ?></p>
 									<?php endif; ?>
 								</div>
 								<div class="mo2f-method-toggle">
@@ -278,8 +284,8 @@ if ( current_user_can( 'manage_options' ) ) {
 				<div class="my-mo-3"><?php esc_html_e( 'Provide users a Grace Period to configure 2FA', 'miniorange-2-factor-authentication' ); ?></div>
 				<div id="mo2f_grace_period_show" class="mo2f-settings-items items-center">
 					<div class="mr-mo-4"><input type="number" name="" id="mo2f_grace_period" class="mo2f-settings-number-field" name= "mo2f_grace_period_value" value="<?php echo esc_attr( get_site_option( 'mo2f_grace_period_value', 1 ) ); ?>" min=0></div>
-					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_hour" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'hours' ); ?>  value="hours"/>Hours</div>
-					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_day" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'days' ); ?> value="days"/>Days</div>
+					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_hour" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'hours' ); ?>  value="hours"/><?php esc_html_e( 'Hours', 'miniorange-2-factor-authentication' ); ?></div>
+					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_day" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'days' ); ?> value="days"/><?php esc_html_e( 'Days', 'miniorange-2-factor-authentication' ); ?></div>
 					</br>
 				</div>
 				<div class="mb-mo-3">

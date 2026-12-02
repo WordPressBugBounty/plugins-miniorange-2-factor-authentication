@@ -24,6 +24,7 @@ use WP_Error;
 use TwoFA\Helper\TwoFAMoSessions;
 use TwoFA\Handler\Mo2f_Reconfigure_Link;
 use TwoFA\Handler\Mo2f_Backup_Codes;
+use TwoFA\Handler\TwofaMethods\Mo2f_PASSKEY_Handler;
 use TwoFA\Traits\Instance;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -36,6 +37,14 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 	class Mo2f_Main_Handler {
 
 		use Instance;
+
+		/**
+		 * Shared passkey handler instance.
+		 *
+		 * @var Mo2f_PASSKEY_Handler|null
+		 */
+		private $passkey_handler = null;
+
 
 		/**
 		 * For user id variable
@@ -85,6 +94,8 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				add_action( 'login_form', array( $this, 'mo2f_render_magic_link_option' ) );
 				add_action( 'login_head', array( $this, 'mo2f_magic_link_mandatory_login_css' ) );
 				add_action( 'login_enqueue_scripts', array( $this, 'mo2f_magic_link_enqueue_assets' ) );
+				add_action( 'login_form', array( $this, 'mo2f_render_passkey_login_button' ) );
+				add_action( 'woocommerce_login_form_end', array( $this, 'mo2f_render_wc_passkey_login_button' ) );
 				add_filter( 'authenticate', array( $this, 'mo2f_block_password_login_if_mandatory' ), 30, 3 );
 				add_action( 'admin_notices', array( $this, 'mo2f_show_enforcement_disabled_notice' ) );
 			}
@@ -151,6 +162,12 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 					break;
 				case 'mo2f_passkey_log_client_error':
 					$this->mo2f_passkey_log_client_error( $_POST );
+					break;
+				case 'mo2f_passkey_login_options':
+					$this->mo2f_passkey_passwordless_login( 'options', $_POST );
+					break;
+				case 'mo2f_passkey_login_verify':
+					$this->mo2f_passkey_passwordless_login( 'verify', $_POST );
 					break;
 				case 'mo2f_request_magic_link':
 					$this->mo2f_request_magic_link( $_POST );
@@ -270,8 +287,8 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$session_id_encrypt = isset( $post['session_id'] ) ? sanitize_text_field( wp_unslash( $post['session_id'] ) ) : '';
 			$mo2f_second_factor = MoWpnsConstants::SECURITY_QUESTIONS;
 			$common_helper      = new Mo2f_Common_Helper();
-			$user_id            = $common_helper->mo2f_get_current_user_id( $session_id_encrypt );
-			$this->mo2f_select_method_for_login( get_user_by( 'id', $user_id ), $mo2f_second_factor, $session_id_encrypt, $redirect_to );
+			$currentuser        = $common_helper->mo2f_get_session_user_or_exit( $session_id_encrypt );
+			$this->mo2f_select_method_for_login( $currentuser, $mo2f_second_factor, $session_id_encrypt, $redirect_to );
 		}
 
 		/**
@@ -419,7 +436,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				wp_send_json_error( 'Unauthorized.' );
 				return;
 			}
-			$process_login = $inline_popup->mo2f_get_object( $method_name );
+			$process_login = $inline_popup->mo2f_get_object_with_method( $method_name, 'mo2f_send_otp' );
 			$message       = MoWpnsMessages::mo2f_get_message( MoWpnsMessages::NEW_OTP_SENT );
 			$process_login->mo2f_send_otp( null, $session_id_encrypt, $user_details, $message );
 		}
@@ -437,6 +454,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			}
 			$skip_wizard_2fa_stage = isset( $post['twofactorskippedon'] ) ? sanitize_text_field( wp_unslash( $post['twofactorskippedon'] ) ) : null;
 			update_site_option( 'mo2f_wizard_skipped', $skip_wizard_2fa_stage );
+			delete_site_option( 'mo2f_wizard_skipped_notice_dismissed' );
 			wp_send_json_success();
 		}
 
@@ -455,10 +473,16 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$user_id             = $common_helper->mo2f_get_current_user_id( $session_id_encrypt );
 
 			$redirect_to                       = isset( $post['redirect_to'] ) ? esc_url_raw( wp_unslash( $post['redirect_to'] ) ) : null;
-			$current_user                      = get_user_by( 'id', $user_id );
+			$current_user                      = $common_helper->mo2f_get_session_user_or_exit( $session_id_encrypt );
 			$user_registration_with_miniorange = $mo2fdb_queries->mo2f_get_user_detail( 'user_registration_with_miniorange', $current_user->ID );
 			if ( 'SUCCESS' === $user_registration_with_miniorange ) {
 				$selected_method = isset( $post['mo2f_selected_2factor_method'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_selected_2factor_method'] ) ) : 'NONE';
+				$allowed_methods = apply_filters( 'mo2f_basic_plan_settings_filter', $common_helper->fetch_methods( $current_user ), 'fetch_twofa_methods', array( 'user' => $current_user ) );
+				if ( ! in_array( $selected_method, (array) $allowed_methods, true ) ) {
+					$inline_popup = new Mo2f_Inline_Popup();
+					$inline_popup->prompt_user_to_select_2factor_mthod_inline( $user_id, '', $redirect_to, $session_id_encrypt );
+					exit;
+				}
 				$inline_popup    = new Mo2f_Common_Helper();
 				$show_method     = $inline_popup->mo2f_get_object( $selected_method );
 				$show_method->mo2f_prompt_2fa_setup_inline( $session_id_encrypt, $redirect_to, $user_id, $mo2fa_login_message );
@@ -479,7 +503,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$session_id_encrypt = isset( $post['session_id'] ) ? sanitize_text_field( wp_unslash( $post['session_id'] ) ) : null;
 			$redirect_to        = esc_url_raw( $post['redirect_to'] );
 			$common_helper      = new Mo2f_Common_Helper();
-			$user_id            = $common_helper->mo2f_get_current_user_id( $session_id_encrypt );
+			$user_id            = $common_helper->mo2f_get_session_user_or_exit( $session_id_encrypt )->ID;
 			$inline_popup       = new Mo2f_Inline_Popup();
 			$inline_popup->prompt_user_to_select_2factor_mthod_inline( $user_id, '', $redirect_to, $session_id_encrypt );
 			exit;
@@ -494,7 +518,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$session_id_encrypt     = isset( $post['session_id'] ) ? sanitize_text_field( wp_unslash( $post['session_id'] ) ) : null;
 			$redirect_to            = esc_url_raw( $post['redirect_to'] );
 			$common_helper          = new Mo2f_Common_Helper();
-			$user_id                = $common_helper->mo2f_get_current_user_id( $session_id_encrypt );
+			$user_id                = $common_helper->mo2f_get_session_user_or_exit( $session_id_encrypt )->ID;
 			$configure_array_method = $common_helper->mo2fa_return_methods_value( $user_id );
 			$login_popup            = new Mo2f_Login_Popup();
 			$login_popup->mo2fa_prompt_mfa_form_for_user( $configure_array_method, $session_id_encrypt, $redirect_to );
@@ -518,8 +542,11 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$user      = wp_get_current_user();
 			if ( ! $user->ID ) {
 				$user_details = get_transient( $session_id_encrypt . 'mo2f_user_transaction_details' );
+				if ( empty( $user_details ) ) {
+					( new Mo2f_Common_Helper() )->mo2f_exit_on_expired_session();
+				}
 				// MFA_COMPLETED is a valid state here too -- e.g. right after a backup code is used.
-				if ( empty( $user_details )
+				if ( ! is_array( $user_details )
 					|| ! isset( $user_details['login_status'] )
 					|| ! in_array( $user_details['login_status'], array( 'PASSWORD_VALIDATED', 'MFA_COMPLETED' ), true ) ) {
 					wp_send_json_error( 'Unauthorized.' );
@@ -536,7 +563,11 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 					'login_status' => 'LOGGED_IN',
 				);
 			}
-			if ( in_array( $twofa_method, array( MoWpnsConstants::OTP_OVER_EMAIL, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true )
+			if ( ! Mo2f_Common_Helper::mo2f_is_method_allowed_for_user( $user_details['user_id'], $twofa_method ) ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::METHOD_TURNED_OFF ) );
+				return;
+			}
+			if ( MoWpnsConstants::OUT_OF_BAND_EMAIL === $twofa_method
 				&& ! Miniorange_Authentication::mo2f_is_customer_registered() ) {
 				wp_send_json_error(
 					user_can( $user_details['user_id'], 'manage_options' )
@@ -555,7 +586,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				}
 			}
 			$inline_popup = new Mo2f_Common_Helper();
-			$send_otp     = $inline_popup->mo2f_get_object( $twofa_method );
+			$send_otp     = $inline_popup->mo2f_get_object_with_method( $twofa_method, 'mo2f_send_otp' );
 			$message      = MoWpnsMessages::mo2f_get_message( MoWpnsMessages::OTP_SENT );
 			$send_otp->mo2f_send_otp( $otp_input, $session_id_encrypt, $user_details, $message );
 		}
@@ -571,8 +602,8 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$session_id         = isset( $post['session_id'] ) ? sanitize_text_field( wp_unslash( $post['session_id'] ) ) : '';
 			$mo2f_second_factor = isset( $post['twofa_method'] ) ? sanitize_text_field( wp_unslash( $post['twofa_method'] ) ) : '';
 			$common_helper      = new Mo2f_Common_Helper();
-			$user_id            = $common_helper->mo2f_get_current_user_id( $session_id );
-			$this->mo2f_select_method_for_login( get_user_by( 'id', $user_id ), $mo2f_second_factor, $session_id, $redirect_to );
+			$currentuser        = $common_helper->mo2f_get_session_user_or_exit( $session_id );
+			$this->mo2f_select_method_for_login( $currentuser, $mo2f_second_factor, $session_id, $redirect_to );
 			exit;
 		}
 
@@ -589,7 +620,10 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$user               = wp_get_current_user();
 			if ( ! $user->ID ) {
 				$user_details = get_transient( $session_id_encrypt . 'mo2f_user_transaction_details' );
-				if ( empty( $user_details )
+				if ( empty( $user_details ) ) {
+					( new Mo2f_Common_Helper() )->mo2f_exit_on_expired_session();
+				}
+				if ( ! is_array( $user_details )
 					|| ! isset( $user_details['login_status'] )
 					|| ! in_array( $user_details['login_status'], array( 'PASSWORD_VALIDATED', 'MFA_COMPLETED' ), true ) ) {
 					wp_send_json_error( 'Unauthorized.' );
@@ -618,13 +652,17 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			}
 			$twofa_method = isset( $post['mo2f_otp_based_method'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_otp_based_method'] ) ) : '';
 			$prev_input   = isset( $post['mo2f_phone_email_telegram'] ) ? str_replace( ' ', '', sanitize_text_field( wp_unslash( $post['mo2f_phone_email_telegram'] ) ) ) : '';
+			if ( ! Mo2f_Common_Helper::mo2f_is_method_allowed_for_user( $user_details['user_id'], $twofa_method ) ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::METHOD_TURNED_OFF ) );
+				return;
+			}
 			$inline_popup = new Mo2f_Common_Helper();
 			if ( in_array( $user_details['login_status'], array( 'PASSWORD_VALIDATED', 'MFA_COMPLETED' ), true )
 				&& ! $inline_popup->mo2f_guard_2fa_configuration_request( $user_details['user_id'], $twofa_method ) ) {
 				wp_send_json_error( 'Unauthorized.' );
 				return;
 			}
-			$validate_otp = $inline_popup->mo2f_get_object( $twofa_method );
+			$validate_otp = $inline_popup->mo2f_get_object_with_method( $twofa_method, 'mo2f_validate_otp' );
 			$validate_otp->mo2f_validate_otp( $otp_token, $session_id_encrypt, $user_details, $prev_input, $post );
 		}
 
@@ -642,6 +680,9 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$otp_token          = isset( $post['mo2fa_softtoken'] ) ? sanitize_text_field( wp_unslash( $post['mo2fa_softtoken'] ) ) : '';
 			$inline_common_helper = new Mo2f_Common_Helper();
 			$user_id              = $inline_common_helper->mo2f_get_current_user_id( $session_id_encrypt );
+			if ( ! is_user_logged_in() && ( ! $user_id || ! get_user_by( 'id', $user_id ) ) ) {
+				$inline_common_helper->mo2f_exit_on_expired_session();
+			}
 			if ( $user_id ) {
 				$lockout_remaining = $mo2f_mo_wpns_utility->mo2f_get_login_lockout_remaining( $user_id );
 				if ( $lockout_remaining > 0 ) {
@@ -726,9 +767,10 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 *
 		 * @param string $redirect_to It will carry the redirect url.
 		 * @param string $user_details It will carry the user details.
+		 * @param bool   $after_setup Whether the user just finished setting up 2FA.
 		 * @return void
 		 */
-		public function mo2fa_pass2login( $redirect_to = null, $user_details = null ) {
+		public function mo2fa_pass2login( $redirect_to = null, $user_details = null, $after_setup = false ) {
 			global $mo2f_mo_wpns_utility;
 			$common_helper           = new Mo2f_Common_Helper();
 			$user_id                 = $user_details['user_id'];
@@ -761,7 +803,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 					remove_action( 'wp_login', array( 'WP2FA\Authenticator\Login', 'wp_login' ), 20 );
 				}
 				do_action( 'wp_login', $currentuser->user_login, $currentuser ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
-				$common_helper->mo2f_redirect_user_to( $currentuser, $redirect_to );
+				$common_helper->mo2f_redirect_user_to( $currentuser, $redirect_to, $after_setup );
 				exit;
 			} else {
 				MO2f_Utility::mo2f_debug_file( 'mo2fa_pass2login - User_Id-' . $user_id . ' took the ELSE branch (no auth cookie set) -- login_status did not match MFA_COMPLETED/MFA_SKIPPED, or user_id was empty' );
@@ -851,9 +893,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_passkey_get_registration_options( $post ) {
-			$common_helper = new Mo2f_Common_Helper();
-			$passkey       = $common_helper->mo2f_get_object( MoWpnsConstants::PASSKEY );
-			$passkey->mo2f_get_registration_options( $post );
+			$this->mo2f_passkey_handler()->mo2f_get_registration_options( $post );
 		}
 
 		/**
@@ -863,9 +903,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_passkey_get_authentication_options( $post ) {
-			$common_helper = new Mo2f_Common_Helper();
-			$passkey       = $common_helper->mo2f_get_object( MoWpnsConstants::PASSKEY );
-			$passkey->mo2f_get_authentication_options( $post );
+			$this->mo2f_passkey_handler()->mo2f_get_authentication_options( $post );
 		}
 
 		/**
@@ -875,9 +913,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_passkey_delete_credential( $post ) {
-			$common_helper = new Mo2f_Common_Helper();
-			$passkey       = $common_helper->mo2f_get_object( MoWpnsConstants::PASSKEY );
-			$passkey->mo2f_delete_credential( $post );
+			$this->mo2f_passkey_handler()->mo2f_delete_credential( $post );
 		}
 
 		/**
@@ -891,9 +927,57 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return void
 		 */
 		public function mo2f_passkey_log_client_error( $post ) {
-			$common_helper = new Mo2f_Common_Helper();
-			$passkey       = $common_helper->mo2f_get_object( MoWpnsConstants::PASSKEY );
-			$passkey->mo2f_log_client_error( $post );
+			$this->mo2f_passkey_handler()->mo2f_log_client_error( $post );
+		}
+
+		/**
+		 * Returns the shared passkey handler instance.
+		 *
+		 * @return Mo2f_PASSKEY_Handler
+		 */
+		private function mo2f_passkey_handler() {
+			if ( null === $this->passkey_handler ) {
+				$this->passkey_handler = new Mo2f_PASSKEY_Handler();
+			}
+			return $this->passkey_handler;
+		}
+
+		/**
+		 * Renders the "Log in with a passkey" button on wp-login.php.
+		 *
+		 * @return void
+		 */
+		public function mo2f_render_passkey_login_button() {
+			if ( get_site_option( 'mo2f_passkey_login_button' ) ) {
+				$this->mo2f_passkey_handler()->mo2f_render_login_button();
+			}
+		}
+
+		/**
+		 * Renders the "Log in with a passkey" button on the WooCommerce login form.
+		 *
+		 * @return void
+		 */
+		public function mo2f_render_wc_passkey_login_button() {
+			if ( get_site_option( 'mo2f_passkey_login_button' ) ) {
+				$this->mo2f_passkey_handler()->mo2f_render_wc_login_button();
+			}
+		}
+
+		/**
+		 * Dispatches the passwordless passkey login AJAX steps.
+		 *
+		 * @param string $step Either 'options' or 'verify'.
+		 * @param array  $post Post data.
+		 * @return void
+		 */
+		public function mo2f_passkey_passwordless_login( $step, $post ) {
+			$passkey = $this->mo2f_passkey_handler();
+			if ( 'options' === $step ) {
+				$passkey->mo2f_passwordless_login_options( $post );
+			} else {
+				$passkey->mo2f_passwordless_login_verify( $post );
+			}
 		}
 
 		/**
@@ -1035,6 +1119,13 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 						$mo2fa_login_status  = MoWpnsConstants::MO2F_USER_BLOCKED_PROMPT;
 						$login_popup         = new Mo2f_Login_Popup();
 						$login_popup->mo2f_show_login_prompt_for_otp_based_methods( $mo2fa_login_message, $mo2fa_login_status, $currentuser, $redirect_to, $session_id_encrypt, '' );
+						exit;
+					} elseif ( get_site_option( 'mo2f_grace_period' ) && ! $common_helper->mo2f_is_grace_period_expired( $currentuser ) && MoWpnsConstants::GRACE_REMINDER_DASHBOARD_NOTICE === $common_helper->mo2f_get_grace_reminder_style() ) {
+						$common_helper->mo2f_start_grace_period( $currentuser->ID );
+						$user_details                 = get_transient( $session_id_encrypt . 'mo2f_user_transaction_details' );
+						$user_details['login_status'] = 'MFA_SKIPPED';
+						set_transient( $session_id_encrypt . 'mo2f_user_transaction_details', $user_details, 300 );
+						$this->mo2fa_pass2login( $redirect_to, $user_details );
 						exit;
 					} else {
 						$this->mo2f_start_inline_2fa( $currentuser, $redirect_to, $session_id_encrypt );
@@ -1321,6 +1412,9 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 		 * @return bool
 		 */
 		public function mo2f_is_twofa_required_for_user( $currentuser ) {
+			if ( self::mo2f_is_user_excluded_from_2fa( $currentuser ) ) {
+				return 0;
+			}
 			$roles             = (array) $currentuser->roles;
 			$twofactor_enabled = 0;
 			foreach ( $roles as $role ) {
@@ -1333,6 +1427,25 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				$twofactor_enabled = 1;
 			}
 			return apply_filters( 'mo2f_basic_plan_settings_filter', $twofactor_enabled, 'is_twofa_enabled', array( 'user' => $currentuser ) );
+		}
+
+		/**
+		 * Whether the user, or every role the user has, is excluded from 2FA in Access Rules.
+		 *
+		 * @param object $user User.
+		 * @return bool
+		 */
+		public static function mo2f_is_user_excluded_from_2fa( $user ) {
+			if ( ! $user || empty( $user->ID ) ) {
+				return false;
+			}
+			$excluded_users = array_map( 'absint', (array) get_site_option( 'mo2f_excluded_users', array() ) );
+			if ( in_array( (int) $user->ID, $excluded_users, true ) ) {
+				return true;
+			}
+			$excluded_roles = array_map( 'strval', (array) get_site_option( 'mo2f_excluded_roles', array() ) );
+			$roles = array_values( (array) $user->roles );
+			return ! empty( $excluded_roles ) && ! empty( $roles ) && empty( array_diff( $roles, $excluded_roles ) );
 		}
 
 		/**
@@ -1427,12 +1540,16 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$auth_method      = isset( $post['auth_method'] ) ? sanitize_text_field( wp_unslash( $post['auth_method'] ) ) : '';
 			$request_type     = isset( $post['requesttype'] ) ? sanitize_text_field( wp_unslash( $post['requesttype'] ) ) : '';
 			$auth_method      = MoWpnsConstants::mo2f_convert_method_name( $auth_method, 'pascal_to_cap' );
+			if ( ! Mo2f_Common_Helper::mo2f_is_method_allowed_for_user( get_current_user_id(), $auth_method ) ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::METHOD_TURNED_OFF ) );
+				return;
+			}
 			$mo2f_plugin_root_fs     = dirname( __DIR__ );
 			$whatsapp_premium_locked = ! file_exists( $mo2f_plugin_root_fs . DIRECTORY_SEPARATOR . 'handler' . DIRECTORY_SEPARATOR . 'class-mo2f-all-inclusive-premium-settings.php' );
 			if ( $whatsapp_premium_locked && MoWpnsConstants::OTP_OVER_WHATSAPP === $auth_method && ! current_user_can( 'manage_options' ) ) {
 				return;
 			}
-			if ( in_array( $auth_method, array( MoWpnsConstants::OTP_OVER_EMAIL, MoWpnsConstants::OUT_OF_BAND_EMAIL ), true )
+			if ( MoWpnsConstants::OUT_OF_BAND_EMAIL === $auth_method
 				&& ! Miniorange_Authentication::mo2f_is_customer_registered() ) {
 				wp_send_json_error(
 					current_user_can( 'manage_options' )
@@ -1443,6 +1560,10 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			}
 			$method_handler   = $common_helper->mo2f_get_object( $auth_method );
 			$call_to_function = array( $method_handler, 'mo2f_prompt_2fa_' . $request_type . '_dashboard' );
+				if ( ! is_object( $method_handler ) || ! is_callable( $call_to_function ) ) {
+					wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ) );
+					return;
+				}
 			$pass2fa_login    = new Miniorange_Password_2Factor_Login();
 			$session_id       = $pass2fa_login->create_session();
 			if ( ! empty( $call_to_function ) ) {
@@ -1483,8 +1604,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$mo2f_selected_mfactor_method = isset( $post['mo2f_selected_mfactor_method'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_selected_mfactor_method'] ) ) : '';
 			$redirect_to                  = isset( $post['redirect_to'] ) ? esc_url_raw( wp_unslash( $post['redirect_to'] ) ) : null;
 			$common_helper                = new Mo2f_Common_Helper();
-			$user_id                      = $common_helper->mo2f_get_current_user_id( $session_id );
-			$currentuser                  = get_user_by( 'id', $user_id );
+			$currentuser                  = $common_helper->mo2f_get_session_user_or_exit( $session_id );
 			$this->mo2f_select_method_for_login( $currentuser, $mo2f_selected_mfactor_method, $session_id, $redirect_to );
 			exit;
 		}
@@ -1551,10 +1671,11 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$redirect_to        = isset( $post['redirect_to'] ) ? esc_url_raw( wp_unslash( $post['redirect_to'] ) ) : '';
 			$user_details       = get_transient( $session_id_encrypt . 'mo2f_user_transaction_details' );
 			$user_id            = isset( $user_details['user_id'] ) ? $user_details['user_id'] : null;
-			if ( ! get_user_meta( $user_id, 'mo2f_grace_period_start_time', true ) ) {
-				update_user_meta( $user_id, 'mo2f_grace_period_start_time', strtotime( current_datetime()->format( 'h:ia M d Y' ) ) );
+			if ( ! $user_id || ! get_user_by( 'id', $user_id ) ) {
+				( new Mo2f_Common_Helper() )->mo2f_exit_on_expired_session();
 			}
 			$common_helper           = new Mo2f_Common_Helper();
+			$common_helper->mo2f_start_grace_period( $user_id );
 			$currentuser             = get_user_by( 'id', $user_id );
 			$mo2f_configured_method  = $user_id ? $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user_id ) : '';
 			if ( $user_id && empty( $mo2f_configured_method ) && get_site_option( 'mo2f_grace_period' ) && ! $common_helper->mo2f_is_grace_period_expired( $currentuser ) ) {
@@ -1586,7 +1707,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 			$codes         = explode( ',', $backups );
 			$session_id    = isset( $post['session_id'] ) ? sanitize_text_field( wp_unslash( $post['session_id'] ) ) : '';
 			$common_helper = new Mo2f_Common_Helper();
-			$user_id       = $common_helper->mo2f_get_current_user_id( $session_id );
+			$user_id       = $common_helper->mo2f_get_session_user_or_exit( $session_id )->ID;
 			MO2f_Utility::mo2f_download_backup_codes( $user_id, $codes );
 		}
 
@@ -1604,7 +1725,7 @@ if ( ! class_exists( 'Mo2f_Main_Handler' ) ) {
 				wp_safe_redirect( wp_login_url() );
 				exit;
 			}
-			$this->mo2fa_pass2login( $redirect_to, $user_details );
+			$this->mo2fa_pass2login( $redirect_to, $user_details, true );
 			exit;
 		}
 	}

@@ -75,6 +75,8 @@
 			jQuery( '#mo2f_inline_otp_validated_form' ).submit();
 		} else if ( 'dashboard' === config.flow && document.getElementById( 'mo2f_2factor_test_prompt_cross' ) ) {
 			jQuery( '#mo2f_2factor_test_prompt_cross' ).submit();
+		} else if ( 'frontend' === config.flow && typeof window.mo2fFeSetupComplete === 'function' ) {
+			window.mo2fFeSetupComplete();
 		} else {
 			mo2fPasskeyShowMessage( 'Passkey added successfully.' );
 		}

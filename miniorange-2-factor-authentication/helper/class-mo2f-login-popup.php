@@ -169,7 +169,7 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 				'enter_otp'              => '<br><div class="mo2fa_text-align-center">
 													<div style= "width:100%; margin: 0 auto;">
 														<div  class="mo2f-otp-catchy-box items-center justify-center">
-															<div class="mo2f-digit-group mo2f-otp-catchy-box" data-group-name="digits" data-autosubmit="false" autocomplete="off">
+															<div class="mo2f-digit-group mo2f-otp-catchy-box" data-group-name="digits" data-autosubmit="false" autocomplete="off" role="group" aria-label="' . esc_attr__( 'Verification code', 'miniorange-2-factor-authentication' ) . '">
 																' . $this->mo_catchy_field() . '
 															</div>
 														</div>
@@ -183,12 +183,12 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
                                             <br>
                                             <br><input class="mo2f_otp_token mo2f_kba_input_fields" type="password" name="mo2f_answer_1" id="mo2f_answer_1" placeholder="' . esc_attr__( 'Enter Answer 1', 'miniorange-2-factor-authentication' ) . '"
                                                 required="true" autofocus="true"
-                                                pattern="(?=\S)[A-Za-z0-9_@.$#&amp;+\-\s]{1,100}"
-                                                title="' . esc_attr__( 'Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed.', 'miniorange-2-factor-authentication' ) . '"
+                                                pattern="(?=\S)[\p{L}\p{M}\p{N}_@.$#&amp;+\'\u{2019}\-\s]{1,100}"
+                                                title="' . esc_attr__( 'Use letters, numbers, spaces, apostrophes, hyphens and the characters _@.$#&+ (up to 100 characters).', 'miniorange-2-factor-authentication' ) . '"
                                                 autocomplete="off"><br> <br>' . esc_html( $kba_question2 ) . '<br>
                                             <br><input class="mo2f_otp_token mo2f_kba_input_fields" type="password" name="mo2f_answer_2" id="mo2f_answer_2" placeholder="' . esc_attr__( 'Enter Answer 2', 'miniorange-2-factor-authentication' ) . '"
-                                                required="true" pattern="(?=\S)[A-Za-z0-9_@.$#&amp;+\-\s]{1,100}"
-                                                title="' . esc_attr__( 'Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed.', 'miniorange-2-factor-authentication' ) . '"
+                                                required="true" pattern="(?=\S)[\p{L}\p{M}\p{N}_@.$#&amp;+\'\u{2019}\-\s]{1,100}"
+                                                title="' . esc_attr__( 'Use letters, numbers, spaces, apostrophes, hyphens and the characters _@.$#&+ (up to 100 characters).', 'miniorange-2-factor-authentication' ) . '"
                                                 autocomplete="off">
                                     </p>',
 				'resend_otp'             => '<span style="color:#1F618D;"></span><span><a href="#resend" style="color:#a7a7a8 ;text-decoration:none;">' . esc_html__( 'Resend OTP', 'miniorange-2-factor-authentication' ) . '</a></span>&nbsp;<br><br>',
@@ -213,7 +213,7 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
                                     </div>',
 				'backup_code_input'      => '<div id="mo2f_kba_content">
 									<p style="font-size:15px;">
-										<input class="mo2f-textbox" type="text" name="mo2f_backup_code" id="mo2f_backup_code" required="true" autofocus="true"  title="' . esc_attr__( 'Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed.', 'miniorange-2-factor-authentication' ) . '" autocomplete="off" ><br/>
+										<input class="mo2f-textbox" type="text" name="mo2f_backup_code" id="mo2f_backup_code" required="true" autofocus="true" inputmode="numeric" aria-label="' . esc_attr__( 'Backup code', 'miniorange-2-factor-authentication' ) . '" title="' . esc_attr__( 'Enter one of your 10-digit backup codes.', 'miniorange-2-factor-authentication' ) . '" autocomplete="off" ><br/>
 									</p>
 								</div>',
 				'send_reconfig_link'     => 'test_2fa' === $validation_flow || ! in_array( 'mo2f_reconfig_link_show', $backup_methods, true ) || ! get_site_option( 'mo2f_enable_backup_methods' ) || ! Mo2f_Common_Helper::mo2f_user_role_allows_self_service_reset( $user_id ) ? '' : '<div> <a href="#mo2f_send_reconfig_link" class="mo2f_text_decoration">
@@ -331,20 +331,31 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		}
 
 		/**
+		 * Returns the escaped accessible label for an OTP digit box.
+		 *
+		 * @param int $position Digit position (1-6).
+		 * @return string
+		 */
+		private function mo2f_otp_digit_label( $position ) {
+			/* translators: 1: digit position, 2: total number of digits. */
+			return esc_attr( sprintf( __( 'Digit %1$d of %2$d', 'miniorange-2-factor-authentication' ), $position, 6 ) );
+		}
+
+		/**
 		 * This function is used to generate input field in catchy popup template.
 		 *
 		 * @return mixed|string
 		 */
 		public function mo_catchy_field() {
-			$input      = '<input type="tel" id="mo2f-digit-1" class="mo2f-otp-catchy" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder=" " data-next="mo2f-digit-2" />';
+			$input      = '<input type="tel" id="mo2f-digit-1" class="mo2f-otp-catchy" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder=" " aria-label="' . $this->mo2f_otp_digit_label( 1 ) . '" data-next="mo2f-digit-2" />';
 			$prev_field = 5;
 			for ( $i = 2;$i <= 5;$i++ ) {
 				$next  = $i + 1;
 				$prev  = $i - 1;
-				$input = $input . '<input type="tel" id="mo2f-digit-' . $i . '" class="mo2f-otp-catchy" maxlength="1" inputmode="numeric" autocomplete="off" placeholder=" "  data-next="mo2f-digit-' . $next . '"  data-previous="mo2f-digit-' . $prev . '" />';
+				$input = $input . '<input type="tel" id="mo2f-digit-' . $i . '" class="mo2f-otp-catchy" maxlength="1" inputmode="numeric" autocomplete="off" placeholder=" " aria-label="' . $this->mo2f_otp_digit_label( $i ) . '"  data-next="mo2f-digit-' . $next . '"  data-previous="mo2f-digit-' . $prev . '" />';
 
 			}
-			$input = $input . '<input type="tel" id="mo2f-digit-6" class="mo2f-otp-catchy" maxlength="1" inputmode="numeric" autocomplete="off" placeholder=" " data-previous="mo2f-digit-' . $prev_field . '" />';
+			$input = $input . '<input type="tel" id="mo2f-digit-6" class="mo2f-otp-catchy" maxlength="1" inputmode="numeric" autocomplete="off" placeholder=" " aria-label="' . $this->mo2f_otp_digit_label( 6 ) . '" data-previous="mo2f-digit-' . $prev_field . '" />';
 			$input = $input . '<input type="text" autocomplete="one-time-code" name="mo2fa_softtoken"
 									placeholder="' . esc_attr__( 'Enter code', 'miniorange-2-factor-authentication' ) . '"
 									id="mo2fa_softtoken" required="true" class="mo2f_otp_token hidden" autofocus="true" />';
@@ -364,8 +375,8 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		 */
 		public function mo2f_twofa_authentication_login_prompt( $login_status, $login_message, $redirect_to, $session_id_encrypt, $skeleton_values, $twofa_method, $twofa_flow = 'login_2fa' ) {
 			echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype.
+			echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes escaped by get_language_attributes().
 			echo '
-			<html>
 			<head>
 			<meta http-equiv="X-UA-Compatible" content="IE=edge">
 			<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -633,6 +644,9 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 										array(
 											'div'   => array(
 												'class' => array(),
+												'role'  => array(),
+												'aria-label' => array(),
+												'aria-labelledby' => array(),
 											),
 											'input' => array(
 												'type'     => array(),
@@ -648,6 +662,8 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 												'maxlength' => array(),
 												'autocomplete' => array(),
 												'inputmode' => array(),
+												'aria-label' => array(),
+												'aria-labelledby' => array(),
 												'data-previous' => array(),
 												'data-next' => array(),
 											),
@@ -674,6 +690,9 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 												'pattern'  => array(),
 												'title'    => array(),
 												'autocomplete' => array(),
+												'inputmode' => array(),
+												'aria-label' => array(),
+												'aria-labelledby' => array(),
 
 											),
 											'br'    => array(),
@@ -905,7 +924,7 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 		public function mo2fa_prompt_mfa_form_for_user( $configure_array_method, $session_id_encrypt, $redirect_to ) {
 			?>
 	<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype. ?>
-	<html>
+	<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes escaped by get_language_attributes(). ?>
 			<head>
 				<meta charset="utf-8"/>
 				<meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -1070,8 +1089,8 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 			status_header( 429 );
 			$minutes = (int) ceil( $remaining / 60 );
 			echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype.
+			echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes escaped by get_language_attributes().
 			echo '
-			<html>
 			<head>
 			<meta http-equiv="X-UA-Compatible" content="IE=edge">
 			<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1088,9 +1107,10 @@ if ( ! class_exists( 'Mo2f_Login_Popup' ) ) {
 				<hr>
 				<p class="mo2fa_display_message_frontend">' . sprintf(
 					/* translators: %d: number of minutes remaining */
-					esc_html__( 'Too many incorrect attempts. Please wait %d minute(s) before trying again.', 'miniorange-2-factor-authentication' ),
+					esc_html( _n( 'Too many incorrect attempts. Please wait %d minute before trying again.', 'Too many incorrect attempts. Please wait %d minutes before trying again.', $minutes, 'miniorange-2-factor-authentication' ) ),
 					(int) $minutes
 				) . '</p>
+				<p class="mo2fa_display_message_frontend">' . esc_html__( 'A site administrator can unlock your account sooner if needed.', 'miniorange-2-factor-authentication' ) . '</p>
 				<a href="' . esc_url( wp_login_url() ) . '" class="mo2f-gauth-link">' . esc_html__( 'Back to the login page', 'miniorange-2-factor-authentication' ) . '</a>
 			</div>
 			</div>

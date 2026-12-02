@@ -109,7 +109,7 @@ if ( ! class_exists( 'Mo2f_MenuItems' ) ) {
 				}
 			}
 			if ( isset( $_GET['action'] ) && 'reset_edit' === sanitize_text_field( wp_unslash( $_GET['action'] ) ) ) {  //phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce verification is not required here.
-				$mo2fa_hook_page = add_users_page( 'Reset 2nd Factor', null, 'manage_options', 'reset', array( $this, 'mo2f_reset_2fa_for_users_by_admin' ), 66 );
+				$mo2fa_hook_page = add_users_page( __( 'Reset 2FA', 'miniorange-2-factor-authentication' ), null, 'manage_options', 'reset', array( $this, 'mo2f_reset_2fa_for_users_by_admin' ), 66 );
 			}
 		}
 
@@ -143,24 +143,33 @@ if ( ! class_exists( 'Mo2f_MenuItems' ) ) {
 					?>
 				<div class="wrap">
 					<form method="post" name="reset2fa" id="reset2fa" action="<?php echo esc_url( admin_url() . 'admin.php?page=mo_2fa_reports&subpage=users2fastatus' ); ?>">
-						<h1>Reset 2nd Factor</h1>
+						<h1><?php esc_html_e( 'Reset 2FA', 'miniorange-2-factor-authentication' ); ?></h1>
 
-						<p>You have specified this user for reset:</p>
+						<p><?php esc_html_e( 'You have specified this user for reset:', 'miniorange-2-factor-authentication' ); ?></p>
 
 						<ul>
-							<li>ID #<?php echo esc_html( $user_info->ID ); ?>: <?php echo esc_html( $user_info->user_login ); ?></li>
+							<li>
+							<?php
+							printf(
+								/* translators: 1: user ID, 2: username. */
+								esc_html__( 'ID #%1$s: %2$s', 'miniorange-2-factor-authentication' ),
+								esc_html( $user_info->ID ),
+								esc_html( $user_info->user_login )
+							);
+							?>
+							</li>
 						</ul>
 						<input type="hidden" name="userid" value="<?php echo esc_attr( $user_id ); ?>">
 						<input type="hidden" name="miniorange_reset_2fa_option" value="mo_reset_2fa">
 						<input type="hidden" name="nonce" value="<?php echo esc_attr( $nonce ); ?>">
-						<p class="submit"><input type="submit" name="submit" id="submit" class="button button-primary" value="Confirm Reset"></p>
+						<p class="submit"><input type="submit" name="submit" id="submit" class="button button-primary" value="<?php esc_attr_e( 'Confirm Reset', 'miniorange-2-factor-authentication' ); ?>"></p>
 					</form>
 				</div>
 
 					<?php
 				} else {
 					?>
-				<h2> Invalid User Id </h2>
+				<h2> <?php esc_html_e( 'Invalid User Id', 'miniorange-2-factor-authentication' ); ?> </h2>
 					<?php
 				}
 			}

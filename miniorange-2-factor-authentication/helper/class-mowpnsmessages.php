@@ -137,6 +137,7 @@ if ( ! class_exists( 'MoWpnsMessages' ) ) {
 		const ERROR_DURING_USER_REGISTRATION             = 'ERROR_DURING_USER_REGISTRATION';
 		const ERROR_DURING_PROCESS_EMAIL                 = 'ERROR_DURING_PROCESS_EMAIL';
 		const ERROR_DURING_PROCESS                       = 'ERROR_DURING_PROCESS';
+		const METHOD_TURNED_OFF                          = 'METHOD_TURNED_OFF';
 		const ERROR_IN_SENDING_PN                        = 'ERROR_IN_SENDING_PN';
 		const SCAN_QR_CODE                               = 'SCAN_QR_CODE';
 		const GET_FREE_TRANSACTIONS                      = 'GET_FREE_TRANSACTIONS';
@@ -356,6 +357,7 @@ if ( ! class_exists( 'MoWpnsMessages' ) ) {
 						self::ERROR_DURING_USER_REGISTRATION => __( 'Error occurred while registering the user. Please try again.', 'miniorange-2-factor-authentication' ),
 						self::ERROR_DURING_PROCESS_EMAIL  => '', // Resolved in mo2f_get_message() via mo2f_email_send_admin_message().
 						self::ERROR_DURING_PROCESS        => __( 'An error occured while processing your request. Please try again or contact site administrator.', 'miniorange-2-factor-authentication' ),
+						self::METHOD_TURNED_OFF           => __( 'This 2FA method has been turned off by your site administrator. Please choose another method.', 'miniorange-2-factor-authentication' ),
 						self::ERROR_IN_SENDING_PN         => __( 'An error occured while sending push notification to your app. You can click on <b>Phone is Offline</b> button to enter soft token from app or <b>Forgot your phone</b> button to receive OTP to your registered email.', 'miniorange-2-factor-authentication' ),
 						self::SCAN_QR_CODE                => __( 'Please scan the QR code.', 'miniorange-2-factor-authentication' ),
 						self::GET_FREE_TRANSACTIONS       => __( 'You have reached your limit of free SMS transactions. In case you did not receive free transactions, please contact us at <a href="mailto:mfasupport@xecurify.com" target="blank">mfasupport@xecurify.com</a>.', 'miniorange-2-factor-authentication' ),
@@ -463,6 +465,9 @@ if ( ! class_exists( 'MoWpnsMessages' ) ) {
 		 * @return string
 		 */
 		public static function mo2f_email_send_admin_message() {
+			if ( ! \TwoFA\Handler\Twofa\Miniorange_Authentication::mo2f_is_customer_registered() ) {
+				return __( 'We were unable to send this email. Emails are sent through your WordPress mail; if they are not arriving, configure an SMTP plugin for your site.', 'miniorange-2-factor-authentication' );
+			}
 			$remaining = (int) get_site_option( 'cmVtYWluaW5nT1RQ', 30 );
 			if ( $remaining <= 0 ) {
 				return sprintf(

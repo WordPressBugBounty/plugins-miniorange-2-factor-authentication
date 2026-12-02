@@ -82,7 +82,7 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 			$prev_screen   = $common_helper->mo2f_get_previous_screen_for_inline( $user->ID );
 			$common_helper->mo2f_inline_css_and_js();
 			wp_print_scripts( 'mo2f_qr_code_minjs' );
-			$html  = \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype() . '<html>
+			$html  = \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype() . \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag() . '
 			<head>  <meta charset="utf-8"/>
 				<meta http-equiv="X-UA-Compatible" content="IE=edge">
 				<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -341,6 +341,18 @@ if ( ! class_exists( 'Mo2f_GOOGLEAUTHENTICATOR_Handler' ) ) {
 					$google_response    = $onpremise_response;
 					$status             = isset( $onpremise_response['status'] ) ? $onpremise_response['status'] : 'UNKNOWN';
 					MO2f_Utility::mo2f_debug_file( 'Google Authenticator onpremise verify_code result. User_Id-' . $user_id . ' Email-' . $email . ' Status-' . $status );
+					$offset = 'SUCCESS' === $status ? null : $gauth_obj->mo2f_get_clock_offset( $ga_secret, $otp_token );
+					if ( null !== $offset ) {
+						MO2f_Utility::mo2f_debug_file( 'Google Authenticator setup code matches with the server clock off by ' . ( $offset * 30 ) . ' seconds. User_Id-' . $user_id );
+						wp_send_json_error(
+							sprintf(
+								/* translators: %d: number of minutes the server clock is off. */
+								__( 'This code is correct, but your server clock is about %d minute(s) off, so authenticator codes cannot be verified. Please ask your hosting provider to sync the server time (NTP), then try again.', 'miniorange-2-factor-authentication' ),
+								max( 1, (int) round( abs( $offset ) * 30 / 60 ) )
+							)
+						);
+						return;
+					}
 				}
 				$this->mo2f_process_inline_ga_validate( $google_response, $user_details, $email, $ga_secret, $session_id_encrypt );
 			} else {

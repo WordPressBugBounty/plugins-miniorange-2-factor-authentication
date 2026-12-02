@@ -160,6 +160,20 @@ if ( ! class_exists( 'MoWpnsHandler' ) ) {
 		 * @param string $user_ip .
 		 * @return boolean
 		 */
+		public function mo2f_is_ip_blocked_site_wide( $user_ip ) {
+			global $mo2f_wpns_db_queries;
+			if ( empty( $user_ip ) ) {
+				return false;
+			}
+			return $mo2f_wpns_db_queries->mo2f_is_ip_blocked_by_admin( $user_ip ) || $this->is_ip_range_blocked( $user_ip );
+		}
+
+		/**
+		 * Whether the IP is blocked for login, by an administrator or by brute-force protection.
+		 *
+		 * @param string $user_ip IP address.
+		 * @return boolean
+		 */
 		public function is_ip_blocked_in_anyway( $user_ip ) {
 			$is_blocked = false;
 			if ( $this->mo_wpns_is_ip_blocked( $user_ip ) ) {
@@ -233,11 +247,24 @@ if ( ! class_exists( 'MoWpnsHandler' ) ) {
 			}
 			$network = trim( $parts[0] );
 			$prefix  = (int) trim( $parts[1] );
-			if ( ! filter_var( $network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) || $prefix < 0 || $prefix > 32 ) {
+			if ( ! filter_var( $network, FILTER_VALIDATE_IP ) || ! filter_var( $user_ip, FILTER_VALIDATE_IP ) ) {
 				return false;
 			}
-			$mask = 0 === $prefix ? 0 : ( ( ~0 << ( 32 - $prefix ) ) & 0xFFFFFFFF );
-			return ( ( ip2long( $user_ip ) & $mask ) & 0xFFFFFFFF ) === ( ( ip2long( $network ) & $mask ) & 0xFFFFFFFF );
+			$network_bin = inet_pton( $network );
+			$ip_bin      = inet_pton( $user_ip );
+			if ( false === $network_bin || false === $ip_bin || strlen( $network_bin ) !== strlen( $ip_bin ) || $prefix < 0 || $prefix > strlen( $ip_bin ) * 8 ) {
+				return false;
+			}
+			$full_bytes = intdiv( $prefix, 8 );
+			if ( substr( $ip_bin, 0, $full_bytes ) !== substr( $network_bin, 0, $full_bytes ) ) {
+				return false;
+			}
+			$remaining_bits = $prefix % 8;
+			if ( 0 === $remaining_bits ) {
+				return true;
+			}
+			$mask = ( 0xFF << ( 8 - $remaining_bits ) ) & 0xFF;
+			return ( ord( $ip_bin[ $full_bytes ] ) & $mask ) === ( ord( $network_bin[ $full_bytes ] ) & $mask );
 		}
 
 		/**

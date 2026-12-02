@@ -869,6 +869,10 @@ if ( ! class_exists( 'Miniorange_Authentication' ) ) {
 				} else {
 					$configured_method     = isset( $_POST['mo2f_configured_2FA_method_free_plan'] ) ? sanitize_text_field( wp_unslash( $_POST['mo2f_configured_2FA_method_free_plan'] ) ) : '';
 					$selected_2_f_a_method = MoWpnsConstants::mo2f_convert_method_name( $configured_method, 'pascal_to_cap' );
+					if ( ! Mo2f_Common_Helper::mo2f_is_method_allowed_for_user( $user->ID, $selected_2_f_a_method ) ) {
+						$show_message->mo2f_show_message( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::METHOD_TURNED_OFF ), 'ERROR' );
+						return;
+					}
 					if ( MoWpnsConstants::OTP_OVER_SMS === $selected_2_f_a_method ) {
 						$is_customer_registered = get_site_option( 'mo2f_api_key' ) ? true : false;
 						if ( ! $is_customer_registered ) {
@@ -931,7 +935,7 @@ if ( ! class_exists( 'Miniorange_Authentication' ) ) {
 						$check = 1;
 						if ( MoWpnsConstants::OTP_OVER_EMAIL === $selected_2_f_a_method ) {
 							$phone = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $user->ID );
-							if ( MoWpnsUtility::get_mo2f_db_option( 'cmVtYWluaW5nT1RQ', 'site_option' ) <= 0 ) {
+							if ( ! MO2F_IS_ONPREM && MoWpnsUtility::get_mo2f_db_option( 'cmVtYWluaW5nT1RQ', 'site_option' ) <= 0 ) {
 								update_site_option( 'bGltaXRSZWFjaGVk', 1 );
 								$check = 0;
 							}

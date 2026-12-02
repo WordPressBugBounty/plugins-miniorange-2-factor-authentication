@@ -23,11 +23,52 @@ foreach ( $wp_roles->role_names as $mo2f_role_id => $mo2f_role_name ) {
 		$mo2f_required_roles[] = $mo2f_role_id;
 	}
 }
-$mo2f_role_user_counts   = count_users();
 $mo2f_required_users_total = 0;
-foreach ( $mo2f_required_roles as $mo2f_role_id ) {
-	if ( isset( $mo2f_role_user_counts['avail_roles'][ $mo2f_role_id ] ) ) {
-		$mo2f_required_users_total += (int) $mo2f_role_user_counts['avail_roles'][ $mo2f_role_id ];
+if ( ! empty( $mo2f_required_roles ) ) {
+	$mo2f_required_users_total = (int) ( new WP_User_Query(
+		array(
+			'role__in'    => $mo2f_required_roles,
+			'fields'      => 'ID',
+			'number'      => 1,
+			'count_total' => true,
+		)
+	) )->get_total();
+}
+
+$mo2f_excluded_user_ids = array_values( array_filter( array_map( 'absint', (array) get_site_option( 'mo2f_excluded_users', array() ) ) ) );
+$mo2f_excluded_roles    = array_values( array_map( 'strval', (array) get_site_option( 'mo2f_excluded_roles', array() ) ) );
+if ( ! empty( $mo2f_excluded_roles ) ) {
+	$mo2f_role_excluded_users = get_users(
+		array(
+			'role__in' => $mo2f_excluded_roles,
+			'fields'   => 'all',
+		)
+	);
+	foreach ( $mo2f_role_excluded_users as $mo2f_role_excluded_user ) {
+		if ( empty( array_diff( (array) $mo2f_role_excluded_user->roles, $mo2f_excluded_roles ) ) ) {
+			$mo2f_excluded_user_ids[] = (int) $mo2f_role_excluded_user->ID;
+		}
+	}
+	$mo2f_excluded_user_ids = array_values( array_unique( $mo2f_excluded_user_ids ) );
+}
+$mo2f_excluded_total = 0;
+if ( ! empty( $mo2f_excluded_user_ids ) ) {
+	$mo2f_excluded_total = (int) ( new WP_User_Query(
+		array(
+			'include'     => $mo2f_excluded_user_ids,
+			'fields'      => 'ID',
+			'number'      => 1,
+			'count_total' => true,
+		)
+	) )->get_total();
+	if ( ! empty( $mo2f_required_roles ) ) {
+		foreach ( $mo2f_excluded_user_ids as $mo2f_excluded_user_id ) {
+			$mo2f_excluded_user = get_userdata( $mo2f_excluded_user_id );
+			if ( $mo2f_excluded_user && array_intersect( (array) $mo2f_excluded_user->roles, $mo2f_required_roles ) ) {
+				--$mo2f_required_users_total;
+			}
+		}
+		$mo2f_required_users_total = max( 0, $mo2f_required_users_total );
 	}
 }
 
@@ -41,7 +82,7 @@ $mo2f_adoption_percent       = $mo2f_required_users_total > 0
 $mo2f_enable_2fa         = get_site_option( 'mo2f_activate_plugin' );
 $mo2f_methods_selected   = array();
 foreach ( $mo2f_onprem_cloud_obj->mo2f_plan_methods() as $mo2f_plan_method => $mo2f_plan_method_details ) {
-	if ( empty( $mo2f_plan_method_details['crown'] ) ) {
+	if ( empty( $mo2f_plan_method_details['crown'] ) && ( $mo2f_lv_needed || ! in_array( $mo2f_plan_method, array_diff( Mo2f_Common_Helper::mo2f_get_free_methods(), Mo2f_Common_Helper::mo2f_get_enabled_free_methods() ), true ) ) ) {
 		$mo2f_methods_selected[] = MoWpnsConstants::mo2f_convert_method_name( $mo2f_plan_method, 'cap_to_small' );
 	}
 }

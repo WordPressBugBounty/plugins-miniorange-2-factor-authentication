@@ -21,6 +21,8 @@ if ( isset( $mo2f_value ) || ! empty( $mo2f_value ) ) {
 }
 delete_site_option( 'mo2f_activate_plugin' );
 delete_site_option( 'mo2f_allow_user_optin' );
+delete_site_option( 'mo2f_excluded_users' );
+delete_site_option( 'mo2f_excluded_roles' );
 delete_site_option( 'mo2f_multi_factor_authentication' );
 delete_site_option( 'mo_wpns_transactionId' );
 delete_site_option( 'mo_wpns_registration_status' );

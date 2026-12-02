@@ -15,8 +15,10 @@ use TwoFA\Helper\MoWpnsConstants;
 use TwoFA\Helper\TwoFAMoSessions;
 use TwoFA\Helper\MoWpnsUtility;
 use TwoFA\Helper\MoWpnsMessages;
+use TwoFA\Helper\MocURL;
 use TwoFA\Handler\Twofa\Google_Auth_Onpremise;
 use TwoFA\Handler\Twofa\MO2f_Utility;
+use TwoFA\Handler\Twofa\Miniorange_Authentication;
 
 if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 	/**
@@ -67,7 +69,7 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 			$all_ques_ans         = $all_ques_ans[0];
 			$ans_1                = $all_ques_ans[ $questions_challenged[0] ];
 			$ans_2                = $all_ques_ans[ $questions_challenged[1] ];
-			if ( wp_check_password( strtolower( $kba_ans_1 ), $ans_1 ) && wp_check_password( strtolower( $kba_ans_2 ), $ans_2 ) ) {
+			if ( MO2f_Utility::mo2f_kba_check_answer( $kba_ans_1, $ans_1 ) && MO2f_Utility::mo2f_kba_check_answer( $kba_ans_2, $ans_2 ) ) {
 				$arr     = array(
 					'status'  => 'SUCCESS',
 					'message' => 'Successfully validated.',
@@ -140,10 +142,7 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 			include_once dirname( __DIR__ ) . DIRECTORY_SEPARATOR . 'handler' . DIRECTORY_SEPARATOR . 'twofa' . DIRECTORY_SEPARATOR . 'class-google-auth-onpremise.php';
 			$gauth_obj          = new Google_auth_onpremise();
 			$session_id_encrypt = isset( $_POST['session_id'] ) ? sanitize_text_field( wp_unslash( $_POST['session_id'] ) ) : null; //phpcs:ignore WordPress.Security.NonceVerification.Missing -- Ignoring nonce verification warning as the flow is coming from multiple files.
-			$user_id            = $current_user->ID;
-			$secret             = $gauth_obj->mo_a_auth_get_secret( $user_id );
-			$content            = $gauth_obj->mo2f_verify_code( $secret, $otp_token );
-			return $content;
+			return $gauth_obj->mo2f_verify_user_code( $current_user->ID, $otp_token );
 		}
 		/**
 		 * Function to send otp.
@@ -154,14 +153,6 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 		 * @return array
 		 */
 		private function on_prem_otp_over_email( $current_user, $useremail, $session_id ) {
-			if ( ! $this->mo2f_check_if_email_transactions_exists() ) {
-				return wp_json_encode(
-					array(
-						'status'  => 'ERROR',
-						'message' => MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_IN_SENDING_OTP ),
-					)
-				);
-			}
 			return $this->on_prem_send_otp_email( $current_user, $useremail, $session_id );
 		}
 
@@ -187,6 +178,14 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 		 */
 		private function on_prem_send_otp_email( $current_user, $email, $transaction_id ) {
 			global $mo2f_image_path;
+			if ( ! is_email( $email ) ) {
+				return wp_json_encode(
+					array(
+						'status'  => 'ERROR',
+						'message' => __( 'No valid email address is set for your account, so the code could not be sent. Please contact your site administrator.', 'miniorange-2-factor-authentication' ),
+					)
+				);
+			}
 			$subject   = MoWpnsUtility::get_mo2f_db_option( 'mo2f_email_subject', 'site_option' );
 			$headers   = array( 'Content-Type: text/html; charset=UTF-8' );
 			$otp_token = '';
@@ -200,9 +199,12 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 			$message = MoWpnsUtility::get_mo2f_db_option( 'mo2f_otp_over_email_template', 'site_option' );
 			$message = str_replace( '##image_path##', $mo2f_image_path, $message );
 			$message = str_replace( '##otp_token##', $otp_token, $message );
-			$result = MoWpnsUtility::mo2f_send_html_email( $email, $subject, $message, $headers );
-			if ( $result ) {
+			$use_cloud = Miniorange_Authentication::mo2f_is_customer_registered() && $this->mo2f_check_if_email_transactions_exists();
+			$result    = $use_cloud ? MoWpnsUtility::mo2f_send_html_email( $email, $subject, $message, $headers ) : MocURL::mo2f_send_wp_mail( $email, $subject, $message );
+			if ( $result && $use_cloud && 'cloud' === MocURL::$last_email_transport ) {
 				MoWpnsUtility::mo2f_decrement_email_transaction();
+			}
+			if ( $result ) {
 				$arr = array(
 					'status'  => 'SUCCESS',
 					'message' => 'An OTP code has been sent to you on your email.',
@@ -212,7 +214,7 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 			} else {
 				$arr = array(
 					'status'  => 'ERROR',
-					'message' => user_can( $current_user->ID, 'manage_options' ) ? MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS_EMAIL ) : MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ),
+					'message' => ( $current_user && user_can( $current_user->ID, 'manage_options' ) ) ? MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS_EMAIL ) : MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ),
 				);
 			}
 			$content = wp_json_encode( $arr );
@@ -303,7 +305,9 @@ if ( ! class_exists( 'Mo2f_OnPremRedirect' ) ) {
 			$result   = MoWpnsUtility::mo2f_send_html_email( $email, $subject, $message, $headers );
 			$response = array( 'txId' => $txid );
 			if ( $result ) {
-				MoWpnsUtility::mo2f_decrement_email_transaction();
+				if ( 'cloud' === MocURL::$last_email_transport ) {
+					MoWpnsUtility::mo2f_decrement_email_transaction();
+				}
 				$response['status']     = 'SUCCESS';
 				$time                   = 'time' . $txid;
 				$current_time_in_millis = round( microtime( true ) * 1000 );

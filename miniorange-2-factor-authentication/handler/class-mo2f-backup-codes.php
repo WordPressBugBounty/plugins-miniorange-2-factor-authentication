@@ -54,8 +54,8 @@ if ( ! class_exists( 'Mo2f_Backup_Codes' ) ) {
 			$mo2fa_login_status = isset( $post['login_status'] ) ? sanitize_text_field( wp_unslash( $post['login_status'] ) ) : '';
 			$mo2fa_login_method = isset( $post['login_method'] ) ? sanitize_text_field( wp_unslash( $post['login_method'] ) ) : '';
 			$common_helper      = new Mo2f_Common_Helper();
-			$user_id            = $common_helper->mo2f_get_current_user_id( $session_id );
-			$currentuser        = get_user_by( 'id', $user_id );
+			$currentuser        = $common_helper->mo2f_get_session_user_or_exit( $session_id );
+			$user_id            = $currentuser->ID;
 			$mo2f_user_email    = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $user_id ) ?? $currentuser->user_email;
 			// Check before generating, not just before emailing -- generation overwrites the
 			// user's stored codes, so a spammed click would invalidate them even when blocked.
@@ -200,7 +200,7 @@ if ( ! class_exists( 'Mo2f_Backup_Codes' ) ) {
 		public function mo2f_call_backup_code_validation_form( $mo2fa_login_message, $redirect_to, $session_id_encrypt, $login_method ) {
 			$login_popup   = new Mo2f_Login_Popup();
 			$common_helper = new Mo2f_Common_Helper();
-			$user_id       = $common_helper->mo2f_get_current_user_id( $session_id_encrypt );
+			$user_id       = $common_helper->mo2f_get_session_user_or_exit( $session_id_encrypt )->ID;
 			$common_helper->mo2f_echo_js_css_files();
 			$mo2fa_login_status = MoWpnsConstants::MO_2_FACTOR_USE_BACKUP_CODES;
 			$skeleton_values    = $login_popup->mo2f_twofa_login_prompt_skeleton_values( $mo2fa_login_message, $mo2fa_login_status, null, null, $user_id, '', '', $session_id_encrypt );

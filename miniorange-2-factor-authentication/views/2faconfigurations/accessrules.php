@@ -107,6 +107,41 @@ if ( current_user_can( 'manage_options' ) ) {
 					<p class="mo2f-quicksetup-bypass__hint"><?php esc_html_e( 'Users in roles that are not required to use 2FA can set it up from the Setup 2FA page, the WooCommerce My Account page or the [mo2f_2fa_setup] shortcode. Once a user has set up 2FA, it is required at their every login until they turn it off.', 'miniorange-2-factor-authentication' ); ?></p>
 				</div>
 			</div>
+			<?php
+			$mo2f_excluded_user_ids = array_filter( array_map( 'absint', (array) get_site_option( 'mo2f_excluded_users', array() ) ) );
+			$mo2f_excluded_roles    = array_map( 'strval', (array) get_site_option( 'mo2f_excluded_roles', array() ) );
+			?>
+			<div class="mb-mo-3 mo2f-exclusions" id="mo2f_exclusions" data-remove-label="<?php esc_attr_e( 'Remove', 'miniorange-2-factor-authentication' ); ?>" data-no-match="<?php esc_attr_e( 'No matching users found.', 'miniorange-2-factor-authentication' ); ?>">
+				<div class="my-mo-3"><b><?php esc_html_e( 'Exclude from 2FA', 'miniorange-2-factor-authentication' ); ?></b></div>
+				<p class="mo2f-quicksetup-bypass__hint"><?php esc_html_e( 'Excluded users, and users whose roles are all excluded, are never required to use 2FA. Users who turned on 2FA for themselves are still asked for it at login.', 'miniorange-2-factor-authentication' ); ?></p>
+				<div class="mb-mo-3" style="position:relative;max-width:420px;">
+					<label for="mo2f_exclude_user_search" class="mo2f-role-search-label"><?php esc_html_e( 'Excluded users', 'miniorange-2-factor-authentication' ); ?></label>
+					<input type="text" id="mo2f_exclude_user_search" class="mo2f-role-search-input" autocomplete="off" placeholder="<?php esc_attr_e( 'Search by username or email...', 'miniorange-2-factor-authentication' ); ?>" />
+					<ul id="mo2f_exclude_user_results" style="display:none;position:absolute;z-index:10;left:0;right:0;margin:2px 0 0;padding:0;list-style:none;background:#fff;border:1px solid #c3c4c7;border-radius:4px;max-height:220px;overflow:auto;"></ul>
+				</div>
+				<div id="mo2f_excluded_user_list" class="mb-mo-3" style="display:flex;flex-wrap:wrap;gap:6px;">
+					<?php
+					foreach ( $mo2f_excluded_user_ids as $mo2f_excluded_user_id ) {
+						$mo2f_excluded_user = get_userdata( $mo2f_excluded_user_id );
+						if ( ! $mo2f_excluded_user ) {
+							continue;
+						}
+						?>
+					<span class="mo2f-excluded-user" data-user-id="<?php echo esc_attr( $mo2f_excluded_user->ID ); ?>" style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid #c3c4c7;border-radius:12px;background:#f6f7f7;"><?php echo esc_html( $mo2f_excluded_user->user_login . ' (' . $mo2f_excluded_user->user_email . ')' ); ?> <button type="button" class="mo2f-excluded-user-remove" aria-label="<?php esc_attr_e( 'Remove', 'miniorange-2-factor-authentication' ); ?>" style="border:0;background:none;cursor:pointer;padding:0 2px;">&times;</button></span>
+						<?php
+					}
+					?>
+				</div>
+				<div class="my-mo-3"><?php esc_html_e( 'Excluded roles', 'miniorange-2-factor-authentication' ); ?></div>
+				<div class="mo2f-role-list">
+					<?php foreach ( $wp_roles->role_names as $mo2f_role_id => $mo2f_role_name ) : ?>
+					<div class="mo2f-enable-2fa-roles mo2f-role-list-item <?php echo in_array( (string) $mo2f_role_id, $mo2f_excluded_roles, true ) ? 'mo2f-active-2' : ''; ?>">
+						<input type="checkbox" class="mo2f-excluded-role" id="<?php echo esc_attr( 'mo2f_excluded_role_' . $mo2f_role_id ); ?>" value="<?php echo esc_attr( $mo2f_role_id ); ?>" <?php checked( in_array( (string) $mo2f_role_id, $mo2f_excluded_roles, true ) ); ?> />
+						<label for="<?php echo esc_attr( 'mo2f_excluded_role_' . $mo2f_role_id ); ?>"><?php echo esc_html( translate_user_role( $mo2f_role_name ) ); ?></label>
+					</div>
+					<?php endforeach; ?>
+				</div>
+			</div>
 			<div class="relative mb-mo-3 mo2f-basic-plan mo2f_reduce_margin">
 				<div class="my-mo-3">
 					<?php esc_html_e( 'Enable 2FA for specific users', 'miniorange-2-factor-authentication' ); ?>
@@ -141,8 +176,8 @@ if ( current_user_can( 'manage_options' ) ) {
 				<div class="my-mo-3"><?php esc_html_e( 'Provide users a Grace Period to configure 2FA', 'miniorange-2-factor-authentication' ); ?></div>
 				<div id="mo2f_grace_period_show" class="mo2f-settings-items items-center">
 					<div class="mr-mo-4"><input type="number" name="" id="mo2f_grace_period" class="mo2f-settings-number-field" name= "mo2f_grace_period_value" value="<?php echo esc_attr( get_site_option( 'mo2f_grace_period_value', 1 ) ); ?>" min=0></div>
-					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_hour" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'hours' ); ?>  value="hours"/>Hours</div>
-					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_day" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'days' ); ?> value="days"/>Days</div>
+					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_hour" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'hours' ); ?>  value="hours"/><?php esc_html_e( 'Hours', 'miniorange-2-factor-authentication' ); ?></div>
+					<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_type" class="mt-mo-2" id="mo2f_grace_day" <?php checked( MoWpnsUtility::get_mo2f_db_option( 'mo2f_grace_period_type', 'site_option' ) === 'days' ); ?> value="days"/><?php esc_html_e( 'Days', 'miniorange-2-factor-authentication' ); ?></div>
 					</br>
 				</div>
 				<div class="mb-mo-3">
@@ -150,6 +185,14 @@ if ( current_user_can( 'manage_options' ) ) {
 				<div class="mo2f-settings-items">
 				<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_action" id="mo2f_enforce_2fa" value="enforce_2fa" <?php checked( get_site_option( 'mo2f_graceperiod_action' ) === 'enforce_2fa' ); ?>><?php esc_html_e( 'Enforce 2FA', 'miniorange-2-factor-authentication' ); ?></div>
 				<div class="mr-mo-4"><input type="radio" name="mo2f_graceperiod_action" id="mo2f_block_users" value="block_user_login" <?php checked( get_site_option( 'mo2f_graceperiod_action' ) === 'block_user_login' ); ?>><?php esc_html_e( 'Block users from login', 'miniorange-2-factor-authentication' ); ?></div>
+				</div>
+			</div>
+			<div class="mb-mo-3">
+				<div class="my-mo-3"><?php esc_html_e( 'How should users be reminded during the grace period?', 'miniorange-2-factor-authentication' ); ?></div>
+				<?php $mo2f_grace_reminder_style = get_site_option( 'mo2f_grace_reminder_style', 'login_page' ); ?>
+				<div class="mo2f-settings-items">
+				<div class="mr-mo-4"><input type="radio" name="mo2f_grace_reminder_style" id="mo2f_grace_reminder_login_page" value="login_page" <?php checked( 'dashboard_notice' !== $mo2f_grace_reminder_style ); ?>><?php esc_html_e( 'Prompt at login (with a Skip option)', 'miniorange-2-factor-authentication' ); ?></div>
+				<div class="mr-mo-4"><input type="radio" name="mo2f_grace_reminder_style" id="mo2f_grace_reminder_dashboard_notice" value="dashboard_notice" <?php checked( 'dashboard_notice', $mo2f_grace_reminder_style ); ?>><?php esc_html_e( 'Log in directly and show a dashboard notice', 'miniorange-2-factor-authentication' ); ?></div>
 				</div>
 			</div>
 			<div class="mb-mo-3">
@@ -239,5 +282,9 @@ if ( current_user_can( 'manage_options' ) ) {
 		'jQuery.ajaxPrefilter(function(o){if(typeof o.data!=="string"||o.data.indexOf("option=mo2f_enable2FA_save_option")===-1||o.data.indexOf("mo2f_allow_user_optin=")!==-1)return;var e=document.getElementById("mo2f_allow_user_optin");if(e){o.data+="&mo2f_allow_user_optin="+(e.checked?"true":"false");}});',
 		'after'
 	);
+	$mo2f_exclusions_js = <<<'MO2FJS'
+jQuery(function($){var box=$("#mo2f_exclusions");if(!box.length){return;}var search=$("#mo2f_exclude_user_search"),results=$("#mo2f_exclude_user_results"),list=$("#mo2f_excluded_user_list"),timer=null,xhr=null;function addUser(id,label){if(!id||list.find('[data-user-id="'+id+'"]').length){return;}var chip=$('<span class="mo2f-excluded-user" style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid #c3c4c7;border-radius:12px;background:#f6f7f7;"></span>').attr("data-user-id",id).text(label+" ");chip.append($('<button type="button" class="mo2f-excluded-user-remove" style="border:0;background:none;cursor:pointer;padding:0 2px;">&times;</button>').attr("aria-label",box.data("remove-label")));list.append(chip);}list.on("click",".mo2f-excluded-user-remove",function(){$(this).closest(".mo2f-excluded-user").remove();});results.on("click","li[data-user-id]",function(){addUser($(this).data("user-id"),$(this).text());results.hide().empty();search.val("");});search.on("input",function(){clearTimeout(timer);var term=$.trim(search.val());if(term.length<2){results.hide().empty();return;}timer=setTimeout(function(){if(xhr){xhr.abort();}xhr=$.post(ajaxurl,{action:"mo2f_login_settings_ajax",option:"mo2f_search_users_for_exclusion",nonce:loginSettings.nonce,term:term},function(r){results.empty();if(!r||!r.success||!r.data.length){results.append($('<li style="padding:6px 10px;"></li>').text(box.data("no-match"))).show();return;}$.each(r.data,function(i,u){results.append($('<li style="padding:6px 10px;cursor:pointer;"></li>').attr("data-user-id",u.id).text(u.label));});results.show();});},300);});$(".mo2f-excluded-role").on("change",function(){$(this).closest(".mo2f-enable-2fa-roles").toggleClass("mo2f-active-2",this.checked);});$.ajaxPrefilter(function(o){if(typeof o.data!=="string"||o.data.indexOf("option=mo2f_enable2FA_save_option")===-1||o.data.indexOf("mo2f_exclusions_submitted=")!==-1){return;}var ids=list.find(".mo2f-excluded-user").map(function(){return $(this).data("user-id");}).get();var roles=$(".mo2f-excluded-role:checked").map(function(){return this.value;}).get();o.data+="&mo2f_exclusions_submitted=1&mo2f_excluded_users="+encodeURIComponent(ids.join(","))+"&mo2f_excluded_roles="+encodeURIComponent(roles.join(","));});});
+MO2FJS;
+	wp_add_inline_script( 'login-settings-script', $mo2f_exclusions_js, 'after' );
 }
 ?>

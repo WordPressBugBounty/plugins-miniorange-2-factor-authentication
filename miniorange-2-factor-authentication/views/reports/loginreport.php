@@ -21,11 +21,11 @@ echo '	<div>
 					<label class="mo2f_checkbox_container"><input type="checkbox" onChange="mo2f_enable_login_transactions_toggle()"id="mo2f_enable_login_report" name="mo2f_enable_login_report" value="1"';
 					checked( get_site_option( 'mo2f_enable_login_report' ), 'true' );
 					echo '><span class="mo2f-settings-checkmark"></span></label>
-                        Enable Login Transactions Report
+                        ' . esc_html__( 'Enable Login Transactions Report', 'miniorange-2-factor-authentication' ) . '
                     </div>
                 </td>
 		        <td>
-                    <input type="button"" id="mo2f_clear_login_report" class="mo2f-reset-settings-button" value="Clear Login Report" />
+                    <input type="button"" id="mo2f_clear_login_report" class="mo2f-reset-settings-button" value="' . esc_attr__( 'Clear Login Report', 'miniorange-2-factor-authentication' ) . '" />
                 </td>
             </tr>
         </table>
@@ -36,10 +36,10 @@ echo '	<div>
 			<table id="mo2f_login_transactions_table" class="display" cellspacing="0" width="100%">
 		        <thead>
 		            <tr>
-		                <th>IP Address</th>
-						<th>Username</th>
-						<th>Status</th>
-		                <th>TimeStamp</th>
+		                <th>' . esc_html__( 'IP Address', 'miniorange-2-factor-authentication' ) . '</th>
+						<th>' . esc_html__( 'Username', 'miniorange-2-factor-authentication' ) . '</th>
+						<th>' . esc_html__( 'Status', 'miniorange-2-factor-authentication' ) . '</th>
+		                <th>' . esc_html__( 'TimeStamp', 'miniorange-2-factor-authentication' ) . '</th>
 		            </tr>
 		        </thead>
 		        <tbody></tbody>

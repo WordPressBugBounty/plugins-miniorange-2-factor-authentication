@@ -4,7 +4,7 @@ Tags: 2fa, two factor authentication, authenticator, 2-factor authentication, go
 Requires at least: 5.3.0
 Tested up to: 7.1
 Requires PHP: 7.0
-Stable tag: 6.7.1
+Stable tag: 6.7.2
 License: Expat
 License URI: https://plugins.miniorange.com/mit-license
 
@@ -18,24 +18,20 @@ WordPress two-factor (2FA) authentication with Google Authenticator, Passkey, Em
 
 The plugin is free for unlimited users. It works with WooCommerce, Elementor, Ultimate Member, and custom login forms, and lets you enforce 2-factor authentication for every user or only for selected roles. Use it as simple 2FA, or combine several methods for full multi-factor authentication (MFA).
 
-### What's New in 6.7.1
+### What's New in 6.7.2
 
 - **Minor security fixes.** Recommended update.
-- **Let users turn on 2FA for themselves** — a new Access Rules option lets users whose role isn't required to use 2FA set it up (and turn it off) on their own.
-- **Front-end 2FA setup** — new `[mo2f_2fa_setup]` shortcode and a "Two-factor authentication" tab in the WooCommerce My Account page, so customers can set up 2FA without visiting wp-admin.
-- The Authenticator App secret key is now always shown next to the QR code with a Copy button, and new keys are longer (160-bit).
-- Copy and Print buttons for backup codes after 2FA setup.
-- The user profile now shows which 2FA method is active, with a "Change method" button.
-- One-time code autofill support on the login code boxes.
-- Administrators are warned when another two-factor plugin is active at the same time.
-- If email delivery through miniOrange fails, OTP emails now fall back to WordPress mail.
-- Fixed an "[object Object]" message shown instead of a proper wait message when an account is temporarily locked out during Authenticator App setup or login.
-- Account lockout during login is now shown as a dedicated page instead of a message inside the login popup.
-- Added a fallback message if the Authenticator App QR code can't be generated or displayed, so the secret key is still reachable.
-- OTP input fields now bring up a numeric keypad on mobile.
-- Renamed "Google Authenticator" to "Authenticator App" in a few places — the method also works with Authy, Microsoft Authenticator, and others.
-- Fixed the Debug Logs Download and Delete actions looking in the wrong folder, so they always reported "file not found" even though the log existed.
-- Added more detailed debug logging across the Authenticator App setup/login flow for easier troubleshooting.
+- **Fixed valid Authenticator App codes being rejected** for users who set up the app before 6.7.0. If the server clock is off, setup now says so instead of rejecting the code.
+- **Passwordless "Log in with a passkey" button** on the login form.
+- **Exclude users or roles from 2FA** in Access Rules.
+- **Unlock locked-out users, see each user's 2FA status, and reset 2FA in bulk** from the Users screen.
+- Front-end 2FA setup now supports every free method, can email backup codes, and lets you choose where users go after setup.
+- Email OTP can be used without a miniOrange account.
+- Grace period: users see their deadline, and reminders can be shown as a dashboard notice instead of on the login page.
+- The setup wizard now includes login method selection and setting up your own account.
+- IP Blocking now works on sites behind a proxy or CDN, with a "My site is behind Cloudflare" option, and manual blocks apply to the whole site.
+- "Send test email" button for email templates.
+- Accessibility and translation improvements.
 
 ### Quick Links
 
@@ -49,21 +45,22 @@ A quick overview of how this plugin adds two factor authentication to your WordP
 ### Key features of the WordPress 2FA plugin
 
 * **Passkeys (Free)** – users sign in with Face ID, Touch ID, Windows Hello, Android biometrics, or a hardware security key. Passkeys are phishing-resistant and verified on your own site, with no external calls.
-* **Google Authenticator (Free)** – time-based 6-digit codes from the Google Authenticator app. Microsoft Authenticator, Authy, and LastPass Authenticator are supported on Premium.
+* **Google Authenticator (Free)** – time-based 6-digit codes from Google Authenticator, Microsoft Authenticator, Authy, LastPass Authenticator or any other TOTP app.
 * **Email OTP, security questions and backup codes (Free)** – simple options for users who don't want an authenticator app, plus a way back in if a phone is lost.
 * **SMS, WhatsApp and Telegram OTP (Premium)** – one-time codes delivered to the user's phone, with support for a custom SMS gateway.
 * **Push notification and hardware tokens (Premium)** – approve a login with one tap, or use a dedicated hardware token.
-* **Passwordless login (Free)** – sign in with a passkey, a magic link, or a one-time code instead of a password.
+* **Magic link login (Free)** – sign in with a one-time link sent by email instead of a password. Fully passwordless login with a passkey or one-time code is available on Premium.
 * **Role-based 2FA policies (Free)** – require 2FA for all users or selected roles, set grace periods, and force setup at next login.
 * **WooCommerce 2FA (Free)** – protect store staff and customer accounts on WooCommerce login and account pages.
-* **Login security (Free)** – limit login attempts, CAPTCHA, custom login URL, geo-blocking, IP blocking, and an option to disable XML-RPC.
-* **Login reports and alerts (Free)** – recent logins, IP alerts, Slack notifications and an activity digest email. Advanced reporting is available on Premium.
-* **Built for teams and agencies (Premium)** – trusted devices, custom branding and white-labelling, multisite support and advanced reporting.
+* **Remember device (Free)** – after a successful 2FA login, the browser is remembered for 7 days. Per-login consent, custom expiry and device limits are available on Premium.
+* **Login security (Free)** – limit login attempts, CAPTCHA, IP blocking, website hardening, and an option to disable XML-RPC. Custom login URL and geo-blocking are available on Premium.
+* **Login reports and alerts (Free)** – recent logins, IP alerts and an activity digest email. Slack notifications and advanced reporting are available on Premium.
+* **Built for teams and agencies (Premium)** – custom branding and white-labelling, multisite support and advanced reporting.
 
 ### Free passkey login
 
 Many 2FA plugins limit free users or keep their strongest methods behind an upgrade. Here, passkeys and Google Authenticator are free for every user.
-A passkey is stored on the user's device and only works on your domain, so it can't be entered on a fake login page or leaked in a data breach. Users register a passkey from their profile, then log in with a fingerprint, face scan or security key. Each user can register several passkeys, with backup codes as a fallback. Passkeys can be used as the second step after a password, or for fully passwordless login.
+A passkey is stored on the user's device and only works on your domain, so it can't be entered on a fake login page or leaked in a data breach. Users register a passkey from their profile, then log in with a fingerprint, face scan or security key. Each user can register several passkeys, with backup codes as a fallback. Passkeys can be used as the second step after a password, or, on Premium, for fully passwordless login.
 
 ### Google Authenticator for WordPress
 
@@ -79,7 +76,7 @@ Rolling out 2-factor authentication shouldn't create a flood of support tickets.
 3. When the grace period ends, choose whether to enforce setup or block the login.
 4. Extend 2FA to more roles when you're ready.
 
-If a user loses their phone, they can sign in with a backup code or the email verification recovery option, and administrators can reset any user's 2FA from the dashboard. On Premium, trusted devices reduce how often users are asked for a code.
+If a user loses their phone, they can sign in with a backup code or the email verification recovery option, and administrators can reset any user's 2FA from the dashboard. The free Remember Device option reduces how often users are asked for a code on browsers they have already verified.
 
 ### Two-factor authentication for WooCommerce stores
 
@@ -87,7 +84,7 @@ Shop manager accounts can see orders, issue refunds and change prices, so they'r
 
 ### Integrations: WooCommerce, Elementor, Ultimate Member and more
 
-Two-factor authentication works on the default WordPress login page and on the login forms of the plugins your site already uses. All integrations are included in the free version:
+Two-factor authentication works on the default WordPress login page and on the login forms of the plugins your site already uses. Integrations are included in the free version unless marked Premium:
 
 * **WooCommerce** – login and My Account pages, for staff and customers
 * **Elementor** – login forms built with Elementor
@@ -95,22 +92,23 @@ Two-factor authentication works on the default WordPress login page and on the l
 * **BuddyPress** – community site logins
 * **Theme My Login** – themed login pages
 * **LoginPress** – customized login pages
-* **Gravity Forms** – integration added in version 6.6.0
-* **Slack** – alerts for login and security events
-* **Custom login forms** – theme and custom-built login pages
+* **Gravity Forms (Premium)** – OTP verification on registration forms, added in version 6.6.0
+* **Slack (Premium)** – alerts for login and security events
+* **Custom login forms (Premium)** – 2FA on theme and custom-built login forms
 * **Multisite (Premium)** – 2FA across a WordPress multisite network
 
 The 2FA plugin is used by WooCommerce stores, membership websites, LMS platforms, enterprise portals, educational institutions, government websites and agencies managing client sites.
 
 ### Login security included
 
-2FA protects against stolen passwords. These features, all included in the free version, reduce the attacks that reach your login page in the first place:
+2FA protects against stolen passwords. These features, included in the free version unless marked Premium, reduce the attacks that reach your login page in the first place:
 
 * Limit login attempts, with IP lockout after repeated failures
 * Rate limiting of failed 2FA codes for each account
 * CAPTCHA on the login form
-* Custom login URL and option to disable XML-RPC
-* Geo-blocking and IP/CIDR range blocking
+* Option to disable XML-RPC
+* IP/CIDR range blocking
+* Custom login URL and geo-blocking (Premium)
 * Custom redirects after login
 * Network Security tab and an emergency kill switch
 
@@ -124,22 +122,26 @@ The 2FA plugin is used by WooCommerce stores, membership websites, LMS platforms
 * Email OTP
 * Security questions
 * Backup codes
-* Passwordless login (passkey, magic link, OTP login)
+* Magic link login
+* Remember device for 7 days after a successful 2FA login
 * Role-based 2FA policies, grace periods and setup wizard
 * WooCommerce 2FA and "Protect Staff, Not Shoppers" preset
-* Integrations with Elementor, Ultimate Member, BuddyPress, Theme My Login, LoginPress and Gravity Forms
-* Login security: limit login attempts, CAPTCHA, custom login URL, geo-blocking, IP blocking
-* Login reports, IP alerts and Slack notifications
+* Integrations with Elementor, Ultimate Member, BuddyPress, Theme My Login and LoginPress
+* Login security: limit login attempts, CAPTCHA, IP blocking, website hardening
+* Login reports, IP alerts and activity digest email
 
 **Premium**
 
 * Everything in Free
-* Microsoft Authenticator, Authy and LastPass Authenticator
 * SMS OTP, WhatsApp OTP and Telegram OTP
 * Push Notification
 * Hardware tokens
 * Email verification link
-* Trusted devices
+* Passwordless login (passkey or OTP, no password)
+* Advanced trusted devices: per-login consent, custom expiry and device limits
+* Custom login URL and geo-blocking
+* Slack alerts
+* 2FA on custom login forms and OTP verification on registration forms, including Gravity Forms
 * Custom SMS gateway
 * Custom branding and white-labelling
 * Multisite 2FA
@@ -168,7 +170,7 @@ When an administrator configures or a user uses SMS, WhatsApp, Telegram, email d
 2. Open the miniOrange 2FA settings page from the dashboard.
 3. Follow the setup wizard to choose a method, such as Passkey, Google Authenticator or Email OTP, and test it on your own account.
 4. Choose which roles must use 2FA, set grace periods and backup methods, then turn on enforcement.
-5. Optional: set up WooCommerce 2FA and passwordless login (Magic Link or OTP Login).
+5. Optional: set up WooCommerce 2FA and Magic Link login.
 
 == Frequently Asked Questions ==
 
@@ -179,16 +181,16 @@ Two-factor authentication (2FA) adds a second check after the password. Users ve
 Install and activate the plugin, then follow the setup wizard. Choose a method, test it on your own account, and select the users or roles that must use 2FA.
 
 = Is this WordPress 2FA plugin free? =
-Yes. The free plan covers unlimited users with Passkey, Google Authenticator, Email OTP, security questions, backup codes, role-based policies, WooCommerce 2FA, and passwordless login. Premium adds SMS, WhatsApp, Telegram, push notifications, trusted devices, custom branding, and multisite support.
+Yes. The free plan covers unlimited users with Passkey, Google Authenticator, Email OTP, security questions, backup codes, role-based policies, WooCommerce 2FA, remember device and magic link login. Premium adds SMS, WhatsApp, Telegram, push notifications, passwordless login, advanced trusted-device options, custom branding, and multisite support.
 
 = Does it support Google Authenticator? =
 Yes, for free. Users scan a QR code with the Google Authenticator app and enter the 6-digit code when they log in.
 
 = Does it support Microsoft Authenticator, Authy, or LastPass Authenticator? =
-Yes. These apps are supported on Premium.
+Yes, for free. The authenticator app method uses standard time-based codes, so these apps work the same way as Google Authenticator.
 
 = Does it support passkey login? =
-Yes, for free. Passkeys use the WebAuthn/FIDO2 standard, so users can sign in with biometrics or a security key, with or without a password.
+Yes, for free. Passkeys use the WebAuthn/FIDO2 standard, so users can sign in with biometrics or a security key. Passkey login without a password is available on Premium.
 
 = Can I require 2FA only for administrators? =
 Yes, for free. Role-based policies let you require 2FA for administrators only, for any other role, or for all users.
@@ -203,7 +205,7 @@ Yes, on Premium. Users receive a one-time code by SMS, WhatsApp or Telegram to c
 Yes, on Premium. Users approve or deny the login request on their registered phone, with no code to type.
 
 = Does it support passwordless login? =
-Yes, for free. Users can sign in with a passkey, a magic link or a one-time code instead of a password.
+Magic link login is free: users sign in with a one-time link sent by email. Passwordless login with a passkey or one-time code is available on Premium.
 
 = Does this plugin limit login attempts? =
 Yes, for free. Under Network Security > Limit Login Attempts, you can block an IP after a set number of failed attempts within a time window. Failed 2FA codes are also rate-limited for each account.
@@ -234,6 +236,26 @@ First, use a backup code or the email verification recovery option. If neither w
 8. Test any 2FA method on your own account before requiring it.
 
 == Changelog ==
+
+= 6.7.2 =
+* Minor security fixes.
+* Fixed: Valid Authenticator App codes rejected for users who set up the app before 6.7.0.
+* Improvement: Authenticator App setup reports when the server clock is out of sync.
+* Feature: Passwordless "Log in with a passkey" button on login forms.
+* Feature: Exclude specific users or roles from 2FA in Access Rules.
+* Feature: Unlock locked-out users, 2FA status column and bulk 2FA reset on the Users screen.
+* Feature: Front-end 2FA setup for all free methods, backup codes by email, and a setting for where users go after setup.
+* Feature: Email OTP without a miniOrange account.
+* Feature: Grace period deadline shown to users, with an optional dashboard notice reminder style.
+* Feature: Login methods and own-account setup steps in the setup wizard.
+* Feature: "My site is behind Cloudflare" option for Trusted Reverse Proxy, plus IPv6 ranges.
+* Feature: "Send test email" button for email templates.
+* Fixed: IP Blocking not blocking visitors on sites behind a proxy or CDN; manual IP blocks now apply site-wide.
+* Fixed: Expired 2FA login sessions now return to the login page.
+* Fixed: Setup 2FA page offered methods that were turned off under login methods.
+* Fixed: Reminder email link, reset on reactivation, and zero email quota handling.
+* Improvement: Accessibility labels on the 2FA login popups and more translatable admin text.
+* Improvement: Security question answers accept apostrophes and non-English letters.
 
 = 6.7.1 =
 * Minor security fixes.
@@ -503,6 +525,9 @@ First, use a backup code or the email verification recovery option. If neither w
 For older changelog entries, please see the [additional changelog.txt file](https://plugins.svn.wordpress.org/miniorange-2-factor-authentication/trunk/changelog.txt) provided with the plugin.
 
 == Upgrade Notice ==
+
+= 6.7.2 =
+* Minor security fixes, a fix for valid Authenticator App codes being rejected, passkey login button, 2FA exclusions, and IP Blocking fixes for sites behind a proxy or CDN. Recommended update.
 
 = 6.7.1 =
 * Minor security fixes, self-service 2FA for users, front-end 2FA setup shortcode and WooCommerce tab, and several Authenticator App improvements. Recommended update.

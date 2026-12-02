@@ -121,6 +121,7 @@ if ( ! class_exists( 'Mo2f_EMAIL_Handler' ) ) {
 		public function mo2f_prompt_2fa_login( $currentuser, $session_id_encrypt, $redirect_to ) {
 			global $mo2fdb_queries, $mo2f_onprem_cloud_obj;
 			$mo2f_user_email = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $currentuser->ID );
+			$mo2f_user_email = empty( $mo2f_user_email ) ? $currentuser->user_email : $mo2f_user_email;
 			$content         = json_decode( $mo2f_onprem_cloud_obj->send_otp_token( null, $mo2f_user_email, $this->mo2f_current_method, $currentuser, $session_id_encrypt ), true );
 			if ( json_last_error() === JSON_ERROR_NONE && is_array( $content ) && MoWpnsConstants::SUCCESS_RESPONSE === $content['status'] ) {
 					$content             = $this->mo2f_handle_success_login( $mo2f_user_email, $currentuser, $content, $session_id_encrypt );
@@ -262,6 +263,7 @@ if ( ! class_exists( 'Mo2f_EMAIL_Handler' ) ) {
 			$user_id = isset( $user_details['user_id'] ) ? $user_details['user_id'] : null;
 			$user    = get_user_by( 'id', $user_id );
 			$email   = $email ?? $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_user_email', $user_id );
+			$email   = ( empty( $email ) && $user ) ? $user->user_email : $email;
 			$content = json_decode( $mo2f_onprem_cloud_obj->send_otp_token( null, $email, $this->mo2f_current_method, $user, $session_id ), true );
 			$this->mo2f_process_send_otp_content( $content, $user_details, $message, $email, $session_id );
 		}

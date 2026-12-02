@@ -31,6 +31,7 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		 */
 		public function __construct() {
 			add_action( 'init', array( $this, 'mo_wpns_init' ) );
+			add_filter( 'authenticate', array( $this, 'mo2f_block_login_from_blocked_ip' ), 25 );
 			if ( get_site_option( 'mo2f_restrict_restAPI' ) ) {
 				add_action( 'rest_api_init', array( $this, 'mo_block_rest_api' ) );
 			}
@@ -97,6 +98,8 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		 */
 		public function mo_block_rest_api() {
 			if ( isset( $_SERVER['REQUEST_URI'] ) && strpos( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ), '/wp-json/wp/v2/users' ) ) {
+				status_header( 403 );
+				nocache_headers();
 				include_once 'mo-block.html';
 				exit;
 			}
@@ -142,20 +145,43 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 				}
 			}
 
-			if ( $this->mo2f_is_login_related_request() ) {
-				$user_ip        = $mo2f_mo_wpns_utility->get_client_ip();
-				$user_ip        = sanitize_text_field( $user_ip );
-				$mo_wpns_config = new MoWpnsHandler();
-				$is_whitelisted = $mo_wpns_config->mo2f_is_whitelisted( $user_ip );
-				$is_ip_blocked  = false;
-				if ( ! $is_whitelisted ) {
-					$is_ip_blocked = $mo_wpns_config->is_ip_blocked_in_anyway( $user_ip );
-				}
-				if ( $is_ip_blocked ) {
-					include_once 'mo-block.html';
-					exit;
-				}
+			if ( $this->mo2f_is_current_ip_blocked( ! $this->mo2f_is_login_related_request() ) ) {
+				status_header( 403 );
+				nocache_headers();
+				include_once 'mo-block.html';
+				exit;
 			}
+		}
+
+		/**
+		 * Whether the current visitor's IP is blocked. Administrator blocks apply to the
+		 * whole site; brute-force blocks only to login, so a shared proxy IP that gets
+		 * auto-blocked can't take the site offline.
+		 *
+		 * @param bool $site_wide_only Only check blocks that apply to the whole site.
+		 * @return bool
+		 */
+		private function mo2f_is_current_ip_blocked( $site_wide_only ) {
+			$user_ip        = sanitize_text_field( MoWpnsUtility::get_client_ip() );
+			$mo_wpns_config = new MoWpnsHandler();
+			if ( ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron() || 'UNKNOWN' === $user_ip || $mo_wpns_config->mo2f_is_whitelisted( $user_ip ) ) {
+				return false;
+			}
+			return $site_wide_only ? $mo_wpns_config->mo2f_is_ip_blocked_site_wide( $user_ip ) : $mo_wpns_config->is_ip_blocked_in_anyway( $user_ip );
+		}
+
+		/**
+		 * Rejects logins from blocked IPs on every login route (custom login URLs,
+		 * WooCommerce, XML-RPC, REST), not only wp-login.php.
+		 *
+		 * @param \WP_User|\WP_Error|null $user Authentication result so far.
+		 * @return \WP_User|\WP_Error|null
+		 */
+		public function mo2f_block_login_from_blocked_ip( $user ) {
+			if ( $this->mo2f_is_current_ip_blocked( false ) ) {
+				return new \WP_Error( 'mo2f_ip_blocked', __( 'Login from your IP address has been blocked by the site administrator.', 'miniorange-2-factor-authentication' ) );
+			}
+			return $user;
 		}
 
 		/**
@@ -194,18 +220,27 @@ if ( ! class_exists( 'LoginHandler' ) ) {
 		}
 
 		/**
-		 * Shows the 2FA lockout notice on the login page after a lockout redirect.
+		 * Shows the 2FA lockout or expired-session notice on the login page after a redirect.
 		 *
 		 * @param string $message Existing login message.
 		 * @return string
 		 */
 		public function mo2f_lockout_login_message( $message ) {
+			if ( isset( $_GET['mo2f_session_expired'] ) ) { //phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag, no action is performed.
+				$message .= '<div id="login_error" class="notice notice-error"><p>' . esc_html__( 'Your login session expired. Please log in again.', 'miniorange-2-factor-authentication' ) . '</p></div>';
+			}
 			if ( ! isset( $_GET['mo2f_locked'] ) ) { //phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag, no action is performed.
 				return $message;
 			}
-			$minutes = (int) ceil( MoWpnsConstants::MO2F_LOGIN_LOCKOUT_DURATION / 60 );
-			/* translators: %d: lockout duration in minutes. */
-			$text = sprintf( _n( 'Too many incorrect attempts. Two-factor verification is locked for %d minute. Please try again later.', 'Too many incorrect attempts. Two-factor verification is locked for %d minutes. Please try again later.', $minutes, 'miniorange-2-factor-authentication' ), $minutes );
+			$locked_until = absint( wp_unslash( $_GET['mo2f_locked'] ) ); //phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag, no action is performed.
+			$remaining    = min( $locked_until - time(), MoWpnsConstants::MO2F_LOGIN_LOCKOUT_DURATION );
+			if ( $remaining <= 0 ) {
+				return $message;
+			}
+			$minutes = (int) ceil( $remaining / 60 );
+			/* translators: %d: minutes remaining in the lockout. */
+			$text  = sprintf( _n( 'Too many incorrect attempts. Two-factor verification is locked for %d more minute. Please try again later.', 'Too many incorrect attempts. Two-factor verification is locked for %d more minutes. Please try again later.', $minutes, 'miniorange-2-factor-authentication' ), $minutes );
+			$text .= ' ' . __( 'A site administrator can unlock your account sooner if needed.', 'miniorange-2-factor-authentication' );
 			return $message . '<div id="login_error" class="notice notice-error"><p>' . esc_html( $text ) . '</p></div>';
 		}
 

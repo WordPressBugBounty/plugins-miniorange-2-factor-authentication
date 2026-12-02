@@ -91,10 +91,12 @@ $mo2f_optout_result  = isset( $_GET['mo2f_optout'] ) ? sanitize_key( wp_unslash(
 		// Free methods first, premium last, so the divider below drops in exactly once.
 		usort(
 			$mo2f_methods_on_dashboard,
-			static function ( $mo2f_a, $mo2f_b ) use ( $mo2f_two_factor_methods_details, $mo2f_is_all_inclusive_file ) {
+			static function ( $mo2f_a, $mo2f_b ) use ( $mo2f_two_factor_methods_details, $mo2f_is_all_inclusive_file, $mo2f_disabled_free_methods ) {
 				$mo2f_a_locked = ! empty( $mo2f_two_factor_methods_details[ $mo2f_a ]['crown'] ) || ( ! $mo2f_is_all_inclusive_file && MoWpnsConstants::OTP_OVER_WHATSAPP === $mo2f_a );
 				$mo2f_b_locked = ! empty( $mo2f_two_factor_methods_details[ $mo2f_b ]['crown'] ) || ( ! $mo2f_is_all_inclusive_file && MoWpnsConstants::OTP_OVER_WHATSAPP === $mo2f_b );
-				return $mo2f_a_locked <=> $mo2f_b_locked;
+				$mo2f_a_rank   = $mo2f_a_locked ? 2 : (int) in_array( $mo2f_a, $mo2f_disabled_free_methods, true );
+				$mo2f_b_rank   = $mo2f_b_locked ? 2 : (int) in_array( $mo2f_b, $mo2f_disabled_free_methods, true );
+				return $mo2f_a_rank <=> $mo2f_b_rank;
 			}
 		);
 		echo '<div class="mo2f_auth_methods_table mo2f_auth_methods_grid" role="list">';
@@ -104,6 +106,7 @@ $mo2f_optout_result  = isset( $_GET['mo2f_optout'] ) ? sanitize_key( wp_unslash(
 			$mo2f_is_premium_feature        = isset( $mo2f_two_factor_methods_details[ $mo2f_auth_method ]['crown'] ) && $mo2f_two_factor_methods_details[ $mo2f_auth_method ]['crown'];
 			$mo2f_is_whatsapp_premium_locked = ! $mo2f_is_all_inclusive_file && MoWpnsConstants::OTP_OVER_WHATSAPP === $mo2f_auth_method;
 			$mo2f_is_method_premium_locked   = $mo2f_is_premium_feature || $mo2f_is_whatsapp_premium_locked;
+			$mo2f_is_method_turned_off       = ! $mo2f_is_method_premium_locked && in_array( $mo2f_auth_method, $mo2f_disabled_free_methods, true );
 			if ( $mo2f_is_method_premium_locked && ! $mo2f_shown_premium_divider ) {
 				echo '</div>';
 				echo '<div class="mo2f-method-group-divider"><span>' . esc_html__( 'Premium Methods', 'miniorange-2-factor-authentication' ) . '</span></div>';
@@ -122,7 +125,7 @@ $mo2f_optout_result  = isset( $_GET['mo2f_optout'] ) ? sanitize_key( wp_unslash(
 				$mo2f_is_auth_method_configured = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_' . $mo2f_auth_method_abbr . '_config_status', $mo2f_user->ID );
 			}
 			$mo2f_is_mfa_enabled = get_site_option( 'mo2f_multi_factor_authentication' );
-			echo '<div class="mo2f-tw-thumbnail' . ( $mo2f_is_method_premium_locked ? ' mo2f-all-inclusive-plan' : '' ) . ' ';
+			echo '<div class="mo2f-tw-thumbnail' . ( $mo2f_is_method_premium_locked ? ' mo2f-all-inclusive-plan' : '' ) . ( $mo2f_is_method_turned_off ? ' mo2f-method-turned-off' : '' ) . ' ';
 			echo ( ( $mo2f_is_mfa_enabled && $mo2f_is_auth_method_configured ) || $mo2f_is_auth_method_selected ) ? 'bg-indigo-50' : 'bg-indigo-white';
 			echo '" id="' . esc_attr( $mo2f_auth_method_abbr ) . '_thumbnail_2_factor" style="border-top:4px solid ';
 			echo esc_attr( $mo2f_is_auth_method_selected ? '#07b52a' : 'var(--mo2f-theme-blue)' );
@@ -185,6 +188,8 @@ $mo2f_optout_result  = isset( $_GET['mo2f_optout'] ) ? sanitize_key( wp_unslash(
 				echo '<button type="button" class="mo2f-tw-configure-2fa mo2f-tw-configure-2fa--premium-locked" id="' . esc_attr( $mo2f_auth_method_abbr ) . '_configuration" disabled aria-disabled="true" title="' . esc_attr( $mo2f_premium_button_title ) . '">';
 				echo esc_html__( 'Premium', 'miniorange-2-factor-authentication' );
 				echo '</button>';
+			} elseif ( $mo2f_is_method_turned_off ) {
+				echo '<span class="mo2f-method-turned-off-note">' . esc_html__( 'Turned off for users in Login methods', 'miniorange-2-factor-authentication' ) . ' - <a href="' . esc_url( admin_url( 'admin.php?page=mo2f-setup-wizard&current-step=login_methods' ) ) . '">' . esc_html__( 'change', 'miniorange-2-factor-authentication' ) . '</a></span>';
 			} elseif ( $mo2f_display_configure_button ) {
 				echo '<button type="button" id="' . esc_attr( $mo2f_auth_method_abbr ) . '_configuration" class="mo2f-tw-configure-2fa" onclick="configureOrSet2ndFactor_free_plan(\'' . esc_js( $mo2f_auth_method_abbr ) . '\', \'configure2factor\');"';
 				echo esc_attr( $mo2f_disabled_attr );
@@ -194,7 +199,7 @@ $mo2f_optout_result  = isset( $_GET['mo2f_optout'] ) ? sanitize_key( wp_unslash(
 			}
 			echo '</div>';
 			echo '<div>';
-			if ( $mo2f_is_auth_method_configured && ! $mo2f_is_auth_method_selected && ! $mo2f_is_mfa_enabled ) {
+			if ( $mo2f_is_auth_method_configured && ! $mo2f_is_auth_method_selected && ! $mo2f_is_mfa_enabled && ! $mo2f_is_method_turned_off ) {
 				echo '<button type="button" id="' . esc_attr( $mo2f_auth_method_abbr ) . '_set_2_factor" class="mo2f-tw-configure-2fa" onclick="configureOrSet2ndFactor_free_plan(\'' . esc_js( $mo2f_auth_method_abbr ) . '\', \'select2factor\');"';
 				echo esc_attr( $mo2f_disabled_attr );
 				echo '>Set as 2-factor</button>';
@@ -239,5 +244,12 @@ wp_localize_script(
 		'nonce' => esc_js( wp_create_nonce( 'mo-two-factor-ajax-nonce' ) ),
 	)
 );
+$mo2f_autosetup_slug = isset( $_GET['mo2f_autosetup'] ) ? sanitize_text_field( wp_unslash( $_GET['mo2f_autosetup'] ) ) : ''; //phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only opens the setup popup of the current user.
+if ( '' !== $mo2f_autosetup_slug && in_array( $mo2f_autosetup_slug, array_map( array( MoWpnsConstants::class, 'mo2f_get_method_slug' ), array_diff( Mo2f_Common_Helper::mo2f_get_free_methods(), $mo2f_disabled_free_methods ) ), true ) ) {
+	wp_add_inline_script(
+		'setup-2fa-for-me-script',
+		'jQuery(function(){var b=jQuery("#' . esc_js( $mo2f_autosetup_slug ) . '_configuration");if(window.history&&history.replaceState){history.replaceState(null,"",window.location.href.replace(/([?&])mo2f_autosetup=[^&]*&?/,"$1").replace(/[?&]$/,""));}if(b.length&&!b.prop("disabled")){b.trigger("click");}});'
+	);
+}
 ?>
 <?php

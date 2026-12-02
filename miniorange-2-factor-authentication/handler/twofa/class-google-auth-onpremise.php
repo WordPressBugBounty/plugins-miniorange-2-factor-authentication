@@ -43,6 +43,94 @@ if ( ! class_exists( 'Google_Auth_Onpremise' ) ) {
 		 */
 		public function mo_g_auth_set_secret( $user_id, $secret ) {
 			update_user_meta( $user_id, 'mo2f_secret_ga', MO2f_Utility::mo2f_encrypt_ga_secret( $secret ) );
+			$this->mo2f_delete_legacy_secret( $user_id );
+		}
+
+		/**
+		 * Returns the secret stored by versions before 6.7.0 (mo2f_gauth_key), or an empty string.
+		 *
+		 * @param integer $user_id User id of the user.
+		 * @return string
+		 */
+		public function mo2f_get_legacy_secret( $user_id ) {
+			$encrypted = get_user_meta( $user_id, 'mo2f_gauth_key', true );
+			$key       = get_user_meta( $user_id, 'mo2f_get_auth_rnd_string', true );
+			if ( empty( $encrypted ) || empty( $key ) ) {
+				return '';
+			}
+			return (string) Mo2f_GAuth_AESEncryption::decrypt_data( $encrypted, $key );
+		}
+
+		/**
+		 * Deletes the secret stored by versions before 6.7.0.
+		 *
+		 * @param integer $user_id User id of the user.
+		 * @return void
+		 */
+		public function mo2f_delete_legacy_secret( $user_id ) {
+			delete_user_meta( $user_id, 'mo2f_gauth_key' );
+			delete_user_meta( $user_id, 'mo2f_get_auth_rnd_string' );
+		}
+
+		/**
+		 * Verifies a login code against the user's secret, falling back to the secret stored by
+		 * versions before 6.7.0. A legacy secret that verifies becomes the user's current secret.
+		 *
+		 * @param integer $user_id User id of the user.
+		 * @param string  $code Code entered by the user.
+		 * @return string JSON response.
+		 */
+		public function mo2f_verify_user_code( $user_id, $code ) {
+			$content  = $this->mo2f_verify_code( $this->mo_a_auth_get_secret( $user_id ), $code );
+			$response = json_decode( $content, true );
+			$status   = isset( $response['status'] ) ? $response['status'] : '';
+			if ( 'SUCCESS' === $status ) {
+				$this->mo2f_delete_legacy_secret( $user_id );
+				return $content;
+			}
+			if ( 'FAILURE' !== $status ) {
+				return $content;
+			}
+			$legacy_secret = $this->mo2f_get_legacy_secret( $user_id );
+			if ( '' === $legacy_secret ) {
+				return $content;
+			}
+			$legacy_content  = $this->mo2f_verify_code( $legacy_secret, $code );
+			$legacy_response = json_decode( $legacy_content, true );
+			if ( isset( $legacy_response['status'] ) && 'SUCCESS' === $legacy_response['status'] ) {
+				$this->mo_g_auth_set_secret( $user_id, $legacy_secret );
+				MO2f_Utility::mo2f_debug_file( 'Google Authenticator secret migrated from the pre-6.7.0 storage. User_Id-' . $user_id );
+				return $legacy_content;
+			}
+			$offset = $this->mo2f_get_clock_offset( $this->mo_a_auth_get_secret( $user_id ), $code );
+			if ( null !== $offset ) {
+				MO2f_Utility::mo2f_debug_file( 'Google Authenticator code matches with the server clock off by ' . ( $offset * 30 ) . ' seconds. User_Id-' . $user_id );
+			}
+			return $content;
+		}
+
+		/**
+		 * Returns the time-step offset at which a code would match when the server clock is
+		 * off by more than the accepted window, or null when it does not match within 10 minutes.
+		 *
+		 * @param string $secret Secret.
+		 * @param string $code   Code entered by the user.
+		 * @return int|null
+		 */
+		public function mo2f_get_clock_offset( $secret, $code ) {
+			if ( ! MO2f_Utility::mo2f_is_valid_ga_secret( $secret ) || 6 !== strlen( (string) $code ) ) {
+				return null;
+			}
+			$secret     = strtoupper( $secret );
+			$time_slice = floor( time() / 30 );
+			for ( $i = 3; $i <= 20; ++$i ) {
+				foreach ( array( $i, -$i ) as $step ) {
+					if ( $this->mo2f_timing_safe_equals( $this->mo2f_get_code( $secret, $time_slice + $step ), (string) $code ) ) {
+						return $step;
+					}
+				}
+			}
+			return null;
 		}
 
 		/**

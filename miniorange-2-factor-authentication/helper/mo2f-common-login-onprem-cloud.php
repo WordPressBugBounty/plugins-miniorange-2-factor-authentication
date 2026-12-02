@@ -53,7 +53,7 @@ function mo2f_get_forgotphone_form( $login_status, $login_message, $redirect_to,
 	$mo2f_kba_as_backup_enabled   = get_option( 'mo2f_enable_forgotphone_kba' );
 	?>
 	<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_doctype(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static doctype. ?>
-	<html>
+	<?php echo \TwoFA\Helper\Mo2f_Common_Helper::mo2f_html_open_tag(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes escaped by get_language_attributes(). ?>
 	<head>
 		<meta http-equiv="X-UA-Compatible" content="IE=edge">
 		<meta name="viewport" content="width=device-width, initial-scale=1">

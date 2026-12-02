@@ -126,6 +126,21 @@ if ( $mo2f_is_setup ) {
 	<?php echo esc_html( $twofa_heading ); ?></h3>
 	<input type="hidden" name="option" value="mo2f_enable_twofactor_userprofile">
 	<input type="hidden" id="mo2f_enable_user_profile_2fa_nonce"  name="mo2f_enable_user_profile_2fa_nonce" value="<?php echo esc_attr( wp_create_nonce( 'mo-two-factor-ajax-nonce' ) ); ?>"/>
+<?php
+$mo2f_lockout_remaining = \TwoFA\Helper\MoWpnsUtility::mo2f_get_account_lockout_remaining( $user->ID );
+if ( $mo2f_lockout_remaining > 0 && current_user_can( 'edit_user', $user->ID ) ) :
+	$mo2f_lockout_minutes = (int) ceil( $mo2f_lockout_remaining / 60 );
+	?>
+<div class="notice notice-warning inline" id="mo2f-profile-2fa-lockout">
+	<p>
+		<?php
+		/* translators: %d: minutes remaining in the lockout. */
+		echo esc_html( sprintf( _n( 'This account is locked out of two-factor verification for %d more minute after too many incorrect attempts.', 'This account is locked out of two-factor verification for %d more minutes after too many incorrect attempts.', $mo2f_lockout_minutes, 'miniorange-2-factor-authentication' ), $mo2f_lockout_minutes ) );
+		?>
+		<a class="button" href="<?php echo esc_url( \TwoFA\Miniorange_TwoFactor::mo2f_get_unlock_user_url( $user->ID ) ); ?>" style="margin-left:8px;"><?php esc_html_e( 'Unlock 2FA', 'miniorange-2-factor-authentication' ); ?></a>
+	</p>
+</div>
+<?php endif; ?>
 <?php if ( $mo2f_is_setup ) : ?>
 <table class="form-table" id="mo2f-profile-2fa-status">
 	<tr>

@@ -280,6 +280,7 @@ if ( ! class_exists( 'Mo2f_Admin_Action_Handler' ) ) {
 				wp_send_json_error( __( 'Invalid user ID.', 'miniorange-2-factor-authentication' ) );
 			}
 			delete_user_meta( $user_id, 'mo2f_grace_period_start_time' );
+			delete_user_meta( $user_id, 'mo2f_grace_period_start_utc' );
 			wp_send_json_success( __( 'User unblocked successfully!', 'miniorange-2-factor-authentication' ) );
 		}
 		/**

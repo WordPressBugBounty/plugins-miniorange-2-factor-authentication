@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 use TwoFA\Handler\Twofa\MO2f_Cloud_Onprem_Interface;
 use TwoFA\Helper\MoWpnsConstants;
+use TwoFA\Helper\MoWpnsMessages;
 use TwoFA\Helper\Mo2f_Inline_Popup;
 use TwoFA\Handler\Twofa\MO2f_Utility;
 use TwoFA\Helper\Mo2f_Login_Popup;
@@ -217,6 +218,10 @@ if ( ! class_exists( 'Mo2f_KBA_Handler' ) ) {
 				return;
 			}
 			$is_backup_kba_setup = (bool) get_transient( $session_id_encrypt . 'mo2f_is_kba_backup_configured' . $user_id );
+			if ( ! $is_backup_kba_setup && ! Mo2f_Common_Helper::mo2f_is_method_allowed_for_user( $current_user->ID, MoWpnsConstants::SECURITY_QUESTIONS ) ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::METHOD_TURNED_OFF ) );
+				return;
+			}
 			// Reject before any KBA data is persisted — an in-flight, password-only-verified login
 			// challenge must never be able to (re)bind an existing factor to attacker-supplied Q&A.
 			if ( $is_login_challenge && ! $is_backup_kba_setup && $common_helper->mo2f_is_2fa_set( $current_user->ID ) ) {
@@ -267,7 +272,7 @@ if ( ! class_exists( 'Mo2f_KBA_Handler' ) ) {
 		private function mo2f_validate_uniqueness( $items, $error_message ) {
 			$normalized_items = array();
 			foreach ( $items as $item ) {
-				$normalized_items[] = strtolower( preg_replace( '/\s+/', '', $item ) );
+				$normalized_items[] = MO2f_Utility::mo2f_kba_lowercase( preg_replace( '/\s+/', '', $item ) );
 			}
 			if ( count( $items ) !== count( array_unique( $normalized_items ) ) ) {
 				wp_send_json_error( $error_message );
@@ -329,7 +334,7 @@ if ( ! class_exists( 'Mo2f_KBA_Handler' ) ) {
 			$kba_answers = $this->mo2f_validate_kba_items( $kba_ques_ans, 'kba_a' );
 			// Apply answer-specific processing.
 			foreach ( $kba_answers as &$answer ) {
-				$answer = strtolower( $answer );
+				$answer = MO2f_Utility::mo2f_kba_lowercase( $answer );
 			}
 			$this->mo2f_validate_uniqueness( $kba_answers, __( 'The answers you select must be unique.', 'miniorange-2-factor-authentication' ) );
 			return $kba_answers;
@@ -347,7 +352,7 @@ if ( ! class_exists( 'Mo2f_KBA_Handler' ) ) {
 			$kba_q_a_list = array();
 			for ( $c = 0; $c < $size; $c++ ) {
 				$question                  = $kba_questions[ $c ];
-				$answer                    = wp_hash_password( strtolower( $kba_answers[ $c ] ) );
+				$answer                    = wp_hash_password( MO2f_Utility::mo2f_kba_lowercase( $kba_answers[ $c ] ) );
 				$kba_q_a_list[ $question ] = $answer;
 			}
 			return $kba_q_a_list;

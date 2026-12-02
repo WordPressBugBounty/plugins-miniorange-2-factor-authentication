@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 use TwoFA\Helper\MoWpnsHandler;
 use TwoFA\Helper\MoWpnsConstants;
+use TwoFA\Helper\MoWpnsUtility;
 use TwoFA\Helper\MoWpnsMessages;
 use TwoFA\Traits\Instance;
 use Exception;
@@ -115,6 +116,10 @@ if ( ! class_exists( 'Mo2f_IP_Blocking_Handler' ) ) {
 				$ip_address     = filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : 'INVALID_IP_FORMAT';
 				if ( $ip_address === $mo2f_mo_wpns_utility->get_client_ip() ) {
 					echo( 'CANNOT_BLOCK_OWN_IP' );
+					exit;
+				}
+				if ( MoWpnsUtility::mo2f_ip_is_trusted_proxy( $ip_address ) ) {
+					echo( 'CANNOT_BLOCK_PROXY_IP' );
 					exit;
 				}
 				$mo_wpns_config = new MoWpnsHandler();

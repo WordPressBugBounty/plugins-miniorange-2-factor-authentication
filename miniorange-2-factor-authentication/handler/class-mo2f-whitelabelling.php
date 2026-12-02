@@ -32,6 +32,44 @@ if ( ! class_exists( 'Mo2f_Whitelabelling' ) ) {
 		public function __construct() {
 			add_action( 'admin_init', array( $this, 'mo2f_whitelabeling_action' ) );
 			add_action( 'wp_ajax_mo2f_white_labelling_ajax', array( $this, 'mo2f_white_labelling_ajax' ) );
+			add_action( 'wp_ajax_mo2f_send_test_email', array( $this, 'mo2f_send_test_email' ) );
+		}
+
+		/**
+		 * Sends a test email to the current admin with the sender used for OTP emails.
+		 *
+		 * @return void
+		 */
+		public function mo2f_send_test_email() {
+			if ( ! check_ajax_referer( 'mo2f-send-test-email', 'nonce', false ) || ! current_user_can( 'manage_options' ) ) {
+				wp_send_json_error( __( 'You are not allowed to send a test email.', 'miniorange-2-factor-authentication' ) );
+			}
+			$user     = wp_get_current_user();
+			$rate_key = 'mo2f_test_email_sent_' . $user->ID;
+			if ( get_transient( $rate_key ) ) {
+				wp_send_json_error( __( 'A test email was sent less than 30 seconds ago. Please wait before sending another one.', 'miniorange-2-factor-authentication' ) );
+			}
+			if ( ! is_email( $user->user_email ) ) {
+				wp_send_json_error( __( 'Your account does not have a valid email address.', 'miniorange-2-factor-authentication' ) );
+			}
+			set_transient( $rate_key, 1, 30 );
+			/* translators: %s: site name. */
+			$subject = sprintf( __( 'Test email from %s', 'miniorange-2-factor-authentication' ), wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
+			$message = '<p>' . esc_html__( 'This is a test email from the miniOrange 2FA plugin. If you received it, 2FA emails such as one-time passcodes can reach your users.', 'miniorange-2-factor-authentication' ) . '</p>';
+
+			MocURL::$last_email_transport = '';
+			$sent      = MoWpnsUtility::mo2f_send_html_email( $user->user_email, $subject, $message );
+			$transport = MocURL::$last_email_transport;
+			if ( $sent && 'cloud' === $transport ) {
+				/* translators: %s: email address. */
+				wp_send_json_success( sprintf( __( 'Test email sent to %s via miniOrange cloud.', 'miniorange-2-factor-authentication' ), $user->user_email ) );
+			}
+			if ( $sent ) {
+				/* translators: %s: email address. */
+				wp_send_json_success( sprintf( __( 'miniOrange cloud email is not available, so the test email was sent to %s via WordPress mail (wp_mail). Check your inbox and spam folder.', 'miniorange-2-factor-authentication' ), $user->user_email ) );
+			}
+			/* translators: %s: email address. */
+			wp_send_json_error( sprintf( __( 'The test email to %s could not be sent through miniOrange cloud or WordPress mail. Configure an SMTP plugin so WordPress can send email, then try again.', 'miniorange-2-factor-authentication' ), $user->user_email ) );
 		}
 
 		/**

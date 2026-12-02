@@ -15,10 +15,10 @@ echo '<div>
 		<div class="mo2f-settings-div">';
 
 
-echo ' <h2><b> Users\' 2FA Status </b></h2>
+echo ' <h2><b> ' . esc_html__( 'Users\' 2FA Status', 'miniorange-2-factor-authentication' ) . ' </b></h2>
 <div id="toggle" class="mo2f_2fa_status_toggle">
-	<div id="mo2f_registered_users_btn" class="mo2f_toggle_button mo2f-active">Registered Users</div>
-	<div id="mo2f_unregistered_users_btn" class="mo2f_toggle_button mo2f-active">Unregistered Users</div>
+	<div id="mo2f_registered_users_btn" class="mo2f_toggle_button mo2f-active">' . esc_html__( 'Registered Users', 'miniorange-2-factor-authentication' ) . '</div>
+	<div id="mo2f_unregistered_users_btn" class="mo2f_toggle_button mo2f-active">' . esc_html__( 'Unregistered Users', 'miniorange-2-factor-authentication' ) . '</div>
 </div>';
 
 

@@ -10,12 +10,38 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use TwoFA\Helper\MoWpnsHandler;
+use TwoFA\Helper\MoWpnsUtility;
 ?>
 		<div class="mo2f-settings-div" id="mo2f_manual_ip_blocking">
 		<div class="mo2f-settings-head justify-between -ml-mo-9">
 			<span><?php esc_html_e( 'Manual IP Blocking', 'miniorange-2-factor-authentication' ); ?></span>
 		</div>
 		<p class="mo2f-setting-desc mt-mo-2"><?php esc_html_e( 'Block a specific IP address from accessing your entire site, either permanently or for a set duration.', 'miniorange-2-factor-authentication' ); ?></p>
+		<?php
+		$mo2f_peer_ip      = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$mo2f_forwarded_ip = '';
+		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR' ) as $mo2f_header ) {
+			if ( ! empty( $_SERVER[ $mo2f_header ] ) ) {
+				$mo2f_forwarded_ip = trim( explode( ',', sanitize_text_field( wp_unslash( $_SERVER[ $mo2f_header ] ) ) )[0] );
+				break;
+			}
+		}
+		if ( '' !== $mo2f_forwarded_ip && $mo2f_forwarded_ip !== $mo2f_peer_ip && ! MoWpnsUtility::mo2f_ip_is_trusted_proxy( $mo2f_peer_ip ) ) :
+			?>
+		<div class="notice notice-warning inline" style="margin:8px 0;">
+			<p>
+				<?php
+				printf(
+					/* translators: 1: IP address the plugin sees, 2: forwarded visitor IP address. */
+					esc_html__( 'Your site looks like it is behind a proxy or CDN. The plugin sees your IP as %1$s, but your real IP appears to be %2$s. Until the proxy is added as a trusted proxy, IP blocking cannot see the real IP addresses of visitors.', 'miniorange-2-factor-authentication' ),
+					'<code>' . esc_html( $mo2f_peer_ip ) . '</code>',
+					'<code>' . esc_html( $mo2f_forwarded_ip ) . '</code>'
+				);
+				?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=mo_2fa_network_security' ) ); ?>"><?php esc_html_e( 'Configure Trusted Reverse Proxy', 'miniorange-2-factor-authentication' ); ?></a>
+			</p>
+		</div>
+		<?php endif; ?>
 			<div class="mo2f-sub-settings-div" style="border-left:none;">
 				<div class="my-mo-3 mb-mo-3" style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;">
 					<div class="mo-input-wrapper" style="width:260px;">
@@ -143,6 +169,8 @@ use TwoFA\Helper\MoWpnsHandler;
 				error_msg("IP does not match required format.");
 			} else if (response == "IP_IN_WHITELISTED") {
 				error_msg("IP is whitelisted can not be blocked.");
+			} else if (response == "CANNOT_BLOCK_PROXY_IP") {
+				error_msg(<?php echo wp_json_encode( __( 'That IP address is one of your trusted proxies. Blocking it would block every visitor, so it was not saved.', 'miniorange-2-factor-authentication' ) ); ?>);
 			} else if (response == "CANNOT_BLOCK_OWN_IP") {
 				error_msg("That is your own current IP address. Blocking it would lock you out of the entire site, so it was not saved.");
 			} else {

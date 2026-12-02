@@ -251,7 +251,7 @@ if ( ! class_exists( 'Miniorange_Password_2Factor_Login' ) ) {
 		 */
 		public function mo2f_otp_over_email_send( $email, $redirect_to, $session_id_encrypt, $current_user ) {
 			$response = array();
-			if ( get_site_option( 'cmVtYWluaW5nT1RQ' ) > 0 ) {
+			if ( MO2F_IS_ONPREM || get_site_option( 'cmVtYWluaW5nT1RQ' ) > 0 ) {
 				$content  = $this->mo2f_onprem_cloud_obj->send_otp_token( null, $email, MoWpnsConstants::OTP_OVER_EMAIL, $current_user );
 				$response = json_decode( $content, true );
 				if ( ! MO2F_IS_ONPREM ) {
@@ -348,6 +348,7 @@ if ( ! class_exists( 'Miniorange_Password_2Factor_Login' ) ) {
 				}
 			}
 			delete_user_meta( $user_id, 'mo2f_grace_period_start_time' );
+			delete_user_meta( $user_id, 'mo2f_grace_period_start_utc' );
 			$mo2fdb_queries->mo2f_update_user_details( $user_id, $details_to_be_updated );
 		}
 	}

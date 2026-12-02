@@ -110,6 +110,9 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 				case 'mo2f_enable2FA_save_option':
 					$this->mo2f_enable2fa_save_settings( $_POST );
 					break;
+				case 'mo2f_search_users_for_exclusion':
+					$this->mo2f_search_users_for_exclusion( $_POST );
+					break;
 				case 'mo2f_graceperiod_save_option':
 					$this->mo2f_graceperiod_save_option( $_POST );
 					break;
@@ -145,12 +148,18 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 				case 'mo2f_disable_inline_2fa_option':
 					$this->mo2f_disable_inline_2fa( $_POST );
 					break;
+				case 'mo2f_redirect_after_setup_save_option':
+					$this->mo2f_redirect_after_setup_save_option( $_POST );
+					break;
 				case 'mo2f_magic_link_login_save_option':
 					$this->mo2f_magic_link_login_save_option( $_POST );
 					break;
 				case 'mo2f_enable_magic_link_login_disable':
 					update_site_option( 'mo2f_enable_magic_link_login', 0 );
 					wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+					break;
+				case 'mo2f_passkey_login_button_option':
+					$this->mo2f_passkey_login_button( $_POST );
 					break;
 				case 'mo2f_enable_trusted_device_option':
 					$this->mo2f_enable_trusted_device( $_POST );
@@ -299,9 +308,65 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 			if ( isset( $post['mo2f_allow_user_optin'] ) ) {
 				update_site_option( 'mo2f_allow_user_optin', 'true' === sanitize_text_field( wp_unslash( $post['mo2f_allow_user_optin'] ) ) ? 1 : 0 );
 			}
+			if ( isset( $post['mo2f_exclusions_submitted'] ) ) {
+				$this->mo2f_save_exclusions( $post );
+			}
 			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
 		}
 
+
+		/**
+		 * Saves the users and roles excluded from 2FA.
+		 *
+		 * @param array $post $_POST data.
+		 * @return void
+		 */
+		private function mo2f_save_exclusions( $post ) {
+			global $wp_roles;
+			$raw_users = isset( $post['mo2f_excluded_users'] ) && is_scalar( $post['mo2f_excluded_users'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_excluded_users'] ) ) : '';
+			$raw_roles = isset( $post['mo2f_excluded_roles'] ) && is_scalar( $post['mo2f_excluded_roles'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_excluded_roles'] ) ) : '';
+			$user_ids  = array();
+			foreach ( array_unique( array_filter( array_map( 'absint', explode( ',', $raw_users ) ) ) ) as $user_id ) {
+				if ( get_userdata( $user_id ) ) {
+					$user_ids[] = $user_id;
+				}
+			}
+			$roles = array_values( array_intersect( array_unique( array_map( 'sanitize_key', explode( ',', $raw_roles ) ) ), array_keys( $wp_roles->role_names ) ) );
+			update_site_option( 'mo2f_excluded_users', $user_ids );
+			update_site_option( 'mo2f_excluded_roles', $roles );
+		}
+
+		/**
+		 * Returns users matching a search term for the 2FA exclusion picker.
+		 *
+		 * @param array $post $_POST data.
+		 * @return void
+		 */
+		private function mo2f_search_users_for_exclusion( $post ) {
+			if ( ! current_user_can( 'list_users' ) ) {
+				wp_send_json_error( __( 'You are not allowed to list users.', 'miniorange-2-factor-authentication' ) );
+			}
+			$term = isset( $post['term'] ) && is_scalar( $post['term'] ) ? trim( sanitize_text_field( wp_unslash( $post['term'] ) ) ) : '';
+			if ( strlen( $term ) < 2 ) {
+				wp_send_json_success( array() );
+			}
+			$users   = get_users(
+				array(
+					'search'         => '*' . $term . '*',
+					'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
+					'number'         => 10,
+					'fields'         => array( 'ID', 'user_login', 'user_email' ),
+				)
+			);
+			$results = array();
+			foreach ( $users as $user ) {
+				$results[] = array(
+					'id'    => (int) $user->ID,
+					'label' => $user->user_login . ' (' . $user->user_email . ')',
+				);
+			}
+			wp_send_json_success( $results );
+		}
 
 		/**
 		 * Saves Grace period settings
@@ -336,6 +401,10 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 			}
 			foreach ( $enable_2fa_settings as $option_to_be_updated => $value ) {
 				update_site_option( $option_to_be_updated, $value );
+			}
+			if ( isset( $post['mo2f_grace_reminder_style'] ) ) {
+				$grace_reminder_style = sanitize_text_field( wp_unslash( $post['mo2f_grace_reminder_style'] ) );
+				update_site_option( 'mo2f_grace_reminder_style', MoWpnsConstants::GRACE_REMINDER_DASHBOARD_NOTICE === $grace_reminder_style ? MoWpnsConstants::GRACE_REMINDER_DASHBOARD_NOTICE : MoWpnsConstants::GRACE_REMINDER_LOGIN_PAGE );
 			}
 			$this->mo2f_save_role_graceperiod_overrides( $post );
 			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
@@ -509,6 +578,26 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 		}
 
 		/**
+		 * Saves where users are sent after they finish setting up 2FA.
+		 *
+		 * @param array $post $_POST array.
+		 * @return void
+		 */
+		public function mo2f_redirect_after_setup_save_option( $post ) {
+			$mode = isset( $post['mo2f_redirect_after_setup'] ) ? sanitize_text_field( wp_unslash( $post['mo2f_redirect_after_setup'] ) ) : 'default';
+			if ( 'url' !== $mode ) {
+				update_site_option( 'mo2f_redirect_after_setup_url', '' );
+				wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+			}
+			$url = isset( $post['mo2f_redirect_after_setup_url'] ) ? esc_url_raw( trim( wp_unslash( $post['mo2f_redirect_after_setup_url'] ) ) ) : '';
+			if ( '' === $url || '' === wp_validate_redirect( $url, '' ) ) {
+				wp_send_json_error( __( 'Please enter a valid URL on this site.', 'miniorange-2-factor-authentication' ) );
+			}
+			update_site_option( 'mo2f_redirect_after_setup_url', $url );
+			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+		}
+
+		/**
 		 * Disable Inline 2FA
 		 *
 		 * @param array $post $_POST array.
@@ -517,6 +606,18 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 		public function mo2f_disable_inline_2fa( $post ) {
 			$mo2f_disable_inline_2fa = isset( $post['mo2f_disable_inline_2fa'] ) ? ( 'true' === sanitize_text_field( wp_unslash( $post['mo2f_disable_inline_2fa'] ) ) ? 1 : null ) : null;
 			update_site_option( 'mo2f_disable_inline_registration', $mo2f_disable_inline_2fa );
+			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
+		}
+
+		/**
+		 * Saves the "Show 'Log in with a passkey' on login forms" setting.
+		 *
+		 * @param array $post $_POST array.
+		 * @return void
+		 */
+		public function mo2f_passkey_login_button( $post ) {
+			$enabled = isset( $post['mo2f_passkey_login_button'] ) && 'true' === sanitize_text_field( wp_unslash( $post['mo2f_passkey_login_button'] ) ) ? 1 : 0;
+			update_site_option( 'mo2f_passkey_login_button', $enabled );
 			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
 		}
 
@@ -761,6 +862,7 @@ if ( ! class_exists( 'Mo2f_2fa_Settings_Handler' ) ) {
 			$entries = preg_split( '/[\r\n,]+/', $raw, -1, PREG_SPLIT_NO_EMPTY );
 			$entries = array_values( array_unique( array_map( 'trim', $entries ) ) );
 			update_site_option( 'mo2f_trusted_proxy_ips', implode( "\n", $entries ) );
+			update_site_option( 'mo2f_trust_cloudflare', isset( $post['mo2f_trust_cloudflare'] ) && 'true' === sanitize_text_field( wp_unslash( $post['mo2f_trust_cloudflare'] ) ) ? 1 : 0 );
 			wp_send_json_success( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SETTINGS_SAVED_SUCCESSFULLY ) );
 		}
 	}

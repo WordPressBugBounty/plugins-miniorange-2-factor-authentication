@@ -11,6 +11,9 @@ namespace TwoFA\Views;
 
 use TwoFA\Helper\MoWpnsConstants;
 use TwoFA\Helper\MoWpnsUtility;
+use TwoFA\Helper\Mo2f_Common_Helper;
+use TwoFA\Handler\Twofa\MO2f_Cloud_Onprem_Interface;
+use TwoFA\Handler\Twofa\Miniorange_Authentication;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
@@ -54,9 +57,16 @@ if ( ! class_exists( 'Mo2f_Setup_Wizard' ) ) {
 				'welcome'                => array(
 					'content' => array( $this, 'mo2f_step_welcome' ),
 				),
+				'login_methods'          => array(
+					'content' => array( $this, 'mo2f_step_login_methods' ),
+					'save'    => array( $this, 'mo2f_step_login_methods_save' ),
+				),
 				'settings_configuration' => array(
 					'content' => array( $this, 'mo2f_step_global_2fa_methods' ),
 					'save'    => array( $this, 'mo2f_step_global_2fa_methods_save' ),
+				),
+				'secure_account'         => array(
+					'content' => array( $this, 'mo2f_step_secure_account' ),
 				),
 				'finish'                 => array(
 					'content' => array( $this, 'mo_2fa_setup_wizard_completed' ),
@@ -66,7 +76,10 @@ if ( ! class_exists( 'Mo2f_Setup_Wizard' ) ) {
 
 			// Set current step.
 			$current_step       = ( isset( $_GET['current-step'] ) ) ? sanitize_text_field( wp_unslash( $_GET['current-step'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- Reading GET parameter from the URL for checking the tab name, doesn't require nonce verification.
-			$this->current_step = ! empty( $current_step ) ? $current_step : current( array_keys( $this->wizard_steps ) );
+			$this->current_step = ! empty( $current_step ) && isset( $this->wizard_steps[ $current_step ] ) ? $current_step : current( array_keys( $this->wizard_steps ) );
+			if ( isset( $_GET['mo2f_skip_wizard'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce is verified in mo2f_skip_wizard().
+				$this->mo2f_skip_wizard();
+			}
 			wp_register_style( 'mo_2fa_admin_setupWizard', plugins_url( 'includes' . DIRECTORY_SEPARATOR . 'css' . DIRECTORY_SEPARATOR . 'setup-wizard.min.css', __DIR__ ), array(), MO2F_VERSION );
 			wp_register_style( 'mo_2fa_admin_wp_skin_style', plugins_url( 'includes' . DIRECTORY_SEPARATOR . 'css' . DIRECTORY_SEPARATOR . 'mo2f-admin-wp-skin.css', __DIR__ ), array( 'mo_2fa_admin_setupWizard' ), MO2F_VERSION );
 			wp_enqueue_script( 'mo2f_setup_wizard', plugins_url( 'includes' . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'setup-wizard.min.js', __DIR__ ), array( 'jquery' ), MO2F_VERSION, false );
@@ -238,7 +251,6 @@ if ( ! class_exists( 'Mo2f_Setup_Wizard' ) ) {
 		 */
 		public function mo2f_welcome_step( $next_step ) {
 			$redirect  = 'enforce-2fa';
-			$admin_url = is_network_admin() ? network_admin_url() . 'admin.php?page=mo_2fa_dashboard' : admin_url() . 'admin.php?page=mo_2fa_dashboard';
 
 			?>
 		<h3><?php esc_html_e( 'Let us help you get started', 'miniorange-2-factor-authentication' ); ?></h3>
@@ -250,10 +262,203 @@ if ( ! class_exists( 'Mo2f_Setup_Wizard' ) ) {
 				<?php esc_html_e( 'Let’s get started!', 'miniorange-2-factor-authentication' ); ?>
 			</a>
 			<a class="button button-secondary mo2f-first-time-wizard"
-				href="<?php echo esc_url( $admin_url ); ?>">
+				href="<?php echo esc_url( $this->mo2f_get_skip_url() ); ?>">
 				<?php esc_html_e( 'Skip Setup Wizard', 'miniorange-2-factor-authentication' ); ?>
 			</a>
 		</div>
+			<?php
+		}
+
+		/**
+		 * Returns the nonce protected URL that skips the wizard from the current step.
+		 *
+		 * @return string
+		 */
+		private function mo2f_get_skip_url() {
+			return wp_nonce_url(
+				add_query_arg(
+					array(
+						'page'             => 'mo2f-setup-wizard',
+						'current-step'     => $this->current_step,
+						'mo2f_skip_wizard' => 1,
+					),
+					admin_url( 'admin.php' )
+				),
+				'mo2f-skip-setup-wizard'
+			);
+		}
+
+		/**
+		 * Records the step on which the wizard was skipped and leaves the settings untouched.
+		 *
+		 * @return void
+		 */
+		private function mo2f_skip_wizard() {
+			check_admin_referer( 'mo2f-skip-setup-wizard' );
+			$stages = array(
+				'welcome'                => 'Welcome',
+				'login_methods'          => 'Login Methods',
+				'settings_configuration' => 'Settings Configuration',
+				'secure_account'         => 'Secure Your Account',
+			);
+			$stage  = isset( $stages[ $this->current_step ] ) ? $stages[ $this->current_step ] : 'Welcome';
+			update_site_option( 'mo2f_wizard_skipped', $stage );
+			delete_site_option( 'mo2f_wizard_skipped_notice_dismissed' );
+			$this->mo2f_redirect_to_2fa_dashboard();
+		}
+
+		/**
+		 * Login methods step.
+		 *
+		 * @return void
+		 */
+		private function mo2f_step_login_methods() {
+			$methods_details = MO2f_Cloud_Onprem_Interface::instance()->mo2f_plan_methods();
+			$free_methods    = Mo2f_Common_Helper::mo2f_get_free_methods();
+			$enabled_methods = Mo2f_Common_Helper::mo2f_get_enabled_free_methods();
+			$backup_codes_on = get_site_option( 'mo2f_enable_backup_methods' ) && in_array( 'mo2f_back_up_codes', (array) get_site_option( 'mo2f_enabled_backup_methods' ), true );
+			$is_registered   = Miniorange_Authentication::mo2f_is_customer_registered();
+			$premium_methods = array();
+			foreach ( $methods_details as $method => $details ) {
+				if ( ! in_array( $method, $free_methods, true ) && ! empty( $details['crown'] ) ) {
+					$premium_methods[] = $method;
+				}
+			}
+			$show_error = isset( $_GET['mo2f_wizard_error'] ) && 'methods' === sanitize_key( wp_unslash( $_GET['mo2f_wizard_error'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag.
+			?>
+			<form method="post" class="mo2f-setup-form mo2f-form-styles" id="mo2f_wizard_login_methods_form" autocomplete="off">
+				<?php wp_nonce_field( 'mo2f-step-login-methods' ); ?>
+				<div class="mo2f-step-setting-wrapper active" data-step-title="<?php esc_attr_e( 'Login methods', 'miniorange-2-factor-authentication' ); ?>">
+					<h3><?php esc_html_e( 'Which 2FA methods can your users choose from?', 'miniorange-2-factor-authentication' ); ?></h3>
+					<p class="mo2f_description"><?php esc_html_e( 'Users pick one of the selected methods when they set up 2FA. Select at least one method.', 'miniorange-2-factor-authentication' ); ?></p>
+					<p id="mo2f_wizard_methods_error" class="mo2f_setup_font_color" <?php echo $show_error ? '' : 'hidden'; ?>><?php esc_html_e( 'Please select at least one method.', 'miniorange-2-factor-authentication' ); ?></p>
+					<fieldset class="mo2f-wizard-methods">
+						<?php foreach ( $free_methods as $method ) : ?>
+							<label class="mo2f-wizard-method">
+								<input type="checkbox" name="mo2f_login_methods[]" value="<?php echo esc_attr( $method ); ?>" <?php checked( in_array( $method, $enabled_methods, true ) ); ?> />
+								<span class="mo2f-wizard-method-text">
+									<b><?php echo esc_html( MoWpnsConstants::mo2f_convert_method_name( $method, 'cap_to_small' ) ); ?></b>
+									<span><?php echo esc_html( isset( MoWpnsConstants::$mo2f_method_hints[ $method ] ) ? MoWpnsConstants::$mo2f_method_hints[ $method ] : '' ); ?></span>
+									<?php if ( MoWpnsConstants::OTP_OVER_EMAIL === $method && ! $is_registered ) : ?>
+										<em><?php esc_html_e( 'Offered to users once you log in to your miniOrange account.', 'miniorange-2-factor-authentication' ); ?></em>
+									<?php endif; ?>
+								</span>
+							</label>
+						<?php endforeach; ?>
+						<?php foreach ( $premium_methods as $method ) : ?>
+							<label class="mo2f-wizard-method mo2f-wizard-method--premium" title="<?php esc_attr_e( 'Available in the premium plans.', 'miniorange-2-factor-authentication' ); ?>">
+								<input type="checkbox" disabled aria-disabled="true" />
+								<span class="mo2f-wizard-method-text">
+									<b><?php echo esc_html( MoWpnsConstants::mo2f_convert_method_name( $method, 'cap_to_small' ) ); ?> <span aria-hidden="true">&#128081;</span></b>
+									<span><?php esc_html_e( 'Premium', 'miniorange-2-factor-authentication' ); ?></span>
+								</span>
+							</label>
+						<?php endforeach; ?>
+					</fieldset>
+					<h3 class="mo2f-wizard-subheading"><?php esc_html_e( 'Backup codes', 'miniorange-2-factor-authentication' ); ?></h3>
+					<fieldset>
+						<label for="mo2f_wizard_backup_codes" class="mo2f-wizard-method">
+							<input type="hidden" name="mo2f_backup_codes" value="0" />
+							<input type="checkbox" name="mo2f_backup_codes" id="mo2f_wizard_backup_codes" value="1" <?php checked( $backup_codes_on ); ?> />
+							<span class="mo2f-wizard-method-text">
+								<b><?php esc_html_e( 'Allow users to log in with backup codes', 'miniorange-2-factor-authentication' ); ?></b>
+								<span><?php esc_html_e( 'One-time codes users can download and use if they lose access to their 2FA method.', 'miniorange-2-factor-authentication' ); ?></span>
+							</span>
+						</label>
+					</fieldset>
+					<div class="mo2f-setup-actions">
+						<button class="button button-primary" type="submit" name="save_step" value="1"><?php esc_html_e( 'Continue Setup', 'miniorange-2-factor-authentication' ); ?></button>
+						<a href="<?php echo esc_url( $this->mo2f_get_skip_url() ); ?>" class="mo2f_setup_wizard_footer_buttons" style="float:right;"><?php esc_html_e( 'Skip Setup', 'miniorange-2-factor-authentication' ); ?></a>
+					</div>
+				</div>
+			</form>
+			<script>
+				jQuery('#mo2f_wizard_login_methods_form').on('submit', function(e) {
+					if ( ! jQuery('input[name="mo2f_login_methods[]"]:checked').length ) {
+						e.preventDefault();
+						jQuery('#mo2f_wizard_methods_error').removeAttr('hidden');
+					}
+				});
+			</script>
+			<?php
+		}
+
+		/**
+		 * Saves the login methods step.
+		 *
+		 * @return void
+		 */
+		private function mo2f_step_login_methods_save() {
+			check_admin_referer( 'mo2f-step-login-methods' );
+			$posted   = isset( $_POST['mo2f_login_methods'] ) && is_array( $_POST['mo2f_login_methods'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['mo2f_login_methods'] ) ) : array();
+			$selected = array_values( array_intersect( Mo2f_Common_Helper::mo2f_get_free_methods(), $posted ) );
+			if ( empty( $selected ) ) {
+				wp_safe_redirect( add_query_arg( 'mo2f_wizard_error', 'methods' ) );
+				exit();
+			}
+			update_site_option( 'mo2f_auth_methods_for_users', $selected );
+			update_site_option( 'mo2f_free_methods_selection_saved', 1 );
+
+			$backup_methods = array_values( array_diff( (array) get_site_option( 'mo2f_enabled_backup_methods', array() ), array( 'mo2f_back_up_codes' ) ) );
+			if ( ! empty( $_POST['mo2f_backup_codes'] ) ) {
+				$backup_methods[] = 'mo2f_back_up_codes';
+			}
+			update_site_option( 'mo2f_enabled_backup_methods', $backup_methods );
+			update_site_option( 'mo2f_enable_backup_methods', empty( $backup_methods ) ? 0 : 1 );
+			wp_safe_redirect( esc_url_raw( remove_query_arg( 'mo2f_wizard_error', $this->mo2f_get_next_step() ) ) );
+			exit();
+		}
+
+		/**
+		 * Step that helps the admin set up 2FA for their own account.
+		 *
+		 * @return void
+		 */
+		private function mo2f_step_secure_account() {
+			$common_helper = new Mo2f_Common_Helper();
+			$user_id       = get_current_user_id();
+			$finish_url    = $this->mo2f_get_next_step();
+			?>
+			<div class="mo2f-step-setting-wrapper active" data-step-title="<?php esc_attr_e( 'Secure your account', 'miniorange-2-factor-authentication' ); ?>">
+			<?php
+			if ( $common_helper->mo2f_is_2fa_set( $user_id ) ) {
+				?>
+				<h3><?php esc_html_e( 'Your account is protected', 'miniorange-2-factor-authentication' ); ?></h3>
+				<p class="mo2f-setup-wizard-font"><?php esc_html_e( 'You have already set up two-factor authentication for your own account.', 'miniorange-2-factor-authentication' ); ?></p>
+				<div class="mo2f-setup-actions">
+					<a class="button button-primary" href="<?php echo esc_url( $finish_url ); ?>"><?php esc_html_e( 'Continue', 'miniorange-2-factor-authentication' ); ?></a>
+				</div>
+				<?php
+			} else {
+				$enabled_methods = Mo2f_Common_Helper::mo2f_get_enabled_free_methods();
+				$setup_method    = in_array( MoWpnsConstants::GOOGLE_AUTHENTICATOR, $enabled_methods, true ) ? MoWpnsConstants::GOOGLE_AUTHENTICATOR : reset( $enabled_methods );
+				$setup_url       = add_query_arg(
+					array(
+						'page'           => 'mo_2fa_my_account',
+						'subpage'        => 'setupyour2fa',
+						'mo2f_autosetup' => MoWpnsConstants::mo2f_get_method_slug( $setup_method ),
+					),
+					admin_url( 'admin.php' )
+				);
+				?>
+				<h3><?php esc_html_e( 'Secure your own account', 'miniorange-2-factor-authentication' ); ?></h3>
+				<p class="mo2f-setup-wizard-font">
+					<?php
+					printf(
+						/* translators: %s: 2FA method name */
+						esc_html__( 'Administrator accounts are the most valuable target on your site. Set up %s for your account now so your next login is protected by a second factor.', 'miniorange-2-factor-authentication' ),
+						'<b>' . esc_html( MoWpnsConstants::mo2f_convert_method_name( $setup_method, 'cap_to_small' ) ) . '</b>'
+					);
+					?>
+				</p>
+				<div class="mo2f-setup-actions">
+					<a class="button button-primary" id="mo2f_wizard_setup_own_2fa" href="<?php echo esc_url( $setup_url ); ?>"><?php esc_html_e( 'Set up 2FA for my account', 'miniorange-2-factor-authentication' ); ?></a>
+					<a class="button button-secondary mo2f-first-time-wizard" href="<?php echo esc_url( $finish_url ); ?>"><?php esc_html_e( 'Do it later', 'miniorange-2-factor-authentication' ); ?></a>
+				</div>
+				<?php
+			}
+			?>
+			</div>
 			<?php
 		}
 
@@ -460,6 +665,7 @@ if ( ! class_exists( 'Mo2f_Setup_Wizard' ) ) {
 			$inline_reg_post                           = isset( $posted_policy['mo2f_disable_inline_registration'] ) ? sanitize_text_field( $posted_policy['mo2f_disable_inline_registration'] ) : '1';
 			$array['mo2f_disable_inline_registration'] = ( '0' === $inline_reg_post ) ? '0' : '1';
 			$this->mo2f_update_plugin_settings( $array );
+			delete_site_option( 'mo2f_wizard_skipped' );
 			wp_safe_redirect( esc_url_raw( $this->mo2f_get_next_step() ) );
 			exit();
 		}

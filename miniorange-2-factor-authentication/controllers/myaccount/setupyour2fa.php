@@ -48,6 +48,17 @@ if ( ! $mo2f_can_display_admin_features ) {
 		)
 	);
 }
+$mo2f_disabled_free_methods = array_values(
+	array_filter(
+		Mo2f_Common_Helper::mo2f_get_disabled_free_methods(),
+		static function ( $method ) use ( $mo2f_user_id ) {
+			return ! Mo2f_Common_Helper::mo2f_is_method_allowed_for_user( $mo2f_user_id, $method );
+		}
+	)
+);
+if ( ! $mo2f_can_display_admin_features ) {
+	$mo2f_methods_on_dashboard = array_values( array_diff( $mo2f_methods_on_dashboard, $mo2f_disabled_free_methods ) );
+}
 if ( MO2F_IS_ONPREM ) {
 	$mo2f_selected_method = ! empty( $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $mo2f_user_id ) ) ? $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $mo2f_user_id ) : 'NONE';// to do: shift the implementation above and avoid redefining same var.
 }

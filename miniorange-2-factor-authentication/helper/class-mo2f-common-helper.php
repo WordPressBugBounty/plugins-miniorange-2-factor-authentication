@@ -216,9 +216,30 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		}
 
 		/**
-		 * Return the handler object for selected method.
+		 * Returns the handler object of a 2FA method, or stops with a generic error when
+		 * that method does not support the requested action.
 		 *
 		 * @param string $selected_method Twofa method name.
+		 * @param string $handler_method  Handler method the caller is about to call.
+		 * @return object
+		 */
+		public function mo2f_get_object_with_method( $selected_method, $handler_method ) {
+			$object = $this->mo2f_get_object( $selected_method );
+			if ( ! method_exists( $object, $handler_method ) ) {
+				if ( wp_doing_ajax() ) {
+					wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ) );
+				}
+				$error_prompt = new Mo2f_Login_Popup();
+				$error_prompt->mo2f_show_login_prompt_for_otp_based_methods( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ), MoWpnsConstants::MO2F_ERROR_MESSAGE_PROMPT, wp_get_current_user(), '', '', '' );
+				exit;
+			}
+			return $object;
+		}
+
+		/**
+		 * Returns the handler object of the given 2FA method.
+		 *
+		 * @param string $selected_method Method name.
 		 * @return object
 		 */
 		public function mo2f_get_object( $selected_method ) {
@@ -230,6 +251,9 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			);
 			$normalized_method = str_replace( ' ', '', $selected_method );
 			if ( ! in_array( strtoupper( $normalized_method ), $allowed_methods, true ) ) {
+				if ( wp_doing_ajax() ) {
+					wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ) );
+				}
 				$error_prompt = new Mo2f_Login_Popup();
 				$current_user = wp_get_current_user();
 				$error_prompt->mo2f_show_login_prompt_for_otp_based_methods( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ), MoWpnsConstants::MO2F_ERROR_MESSAGE_PROMPT, $current_user, '', '', '' );
@@ -239,6 +263,9 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			if ( class_exists( $class_name ) ) {
 				return new $class_name();
 			} else {
+				if ( wp_doing_ajax() ) {
+					wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ) );
+				}
 				$error_prompt = new Mo2f_Login_Popup();
 				$current_user = wp_get_current_user();
 				$error_prompt->mo2f_show_login_prompt_for_otp_based_methods( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::ERROR_DURING_PROCESS ), MoWpnsConstants::MO2F_ERROR_MESSAGE_PROMPT, $current_user, '', '', '' );
@@ -457,12 +484,12 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 					$codes                = $backup_code_handler->mo2f_generate_local_backup_codes( $current_user_id );
 					$codes                = apply_filters( 'mo2f_basic_plan_settings_filter', $codes, 'generate_backup_codes', array( 'user_id' => $current_user_id ) );
 					$inline_popup = new Mo2f_Inline_Popup();
-					$codes        = $this->mo2f_send_backupcodes_inline( $current_user_id, $codes, $mo2f_user_email );
-					$inline_popup->mo2f_show_generated_backup_codes_inline( $redirect_to, $session_id, $codes );
+					$emailed      = $this->mo2f_send_backupcodes_inline( $current_user_id, $codes, $mo2f_user_email );
+					$inline_popup->mo2f_show_generated_backup_codes_inline( $redirect_to, $session_id, $codes, $emailed );
 				}
 			}
 			$pass2fa = new Mo2f_Main_Handler();
-			$pass2fa->mo2fa_pass2login( $redirect_to, $user_details );
+			$pass2fa->mo2fa_pass2login( $redirect_to, $user_details, true );
 			exit;
 		}
 
@@ -472,13 +499,13 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		 * @param int    $user_id User id.
 		 * @param mixed  $codes Backup codes.
 		 * @param string $mo2f_user_email user email.
-		 * @return mixed.
+		 * @return bool Whether the codes were emailed.
 		 */
 		public function mo2f_send_backupcodes_inline( $user_id, $codes, $mo2f_user_email ) {
 			$result = MO2f_Utility::mo2f_email_backup_codes( $codes, $mo2f_user_email );
 			update_user_meta( $user_id, 'mo_backup_code_generated', 1 );
 			update_user_meta( $user_id, 'mo_backup_code_screen_shown', 1 );
-			return $codes;
+			return (bool) $result;
 		}
 
 		/**
@@ -493,6 +520,34 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 				return $user_details['user_id'];
 			}
 			return null;
+		}
+
+		/**
+		 * Returns the user tied to a 2FA login session, or ends the request when the session is missing or expired.
+		 *
+		 * @param string $session_id Session id.
+		 * @return \WP_User
+		 */
+		public function mo2f_get_session_user_or_exit( $session_id ) {
+			$user_id = $this->mo2f_get_current_user_id( $session_id );
+			$user    = $user_id ? get_user_by( 'id', $user_id ) : false;
+			if ( ! $user ) {
+				$this->mo2f_exit_on_expired_session();
+			}
+			return $user;
+		}
+
+		/**
+		 * Sends the user back to the login page (or returns a JSON error for AJAX) when the 2FA login session has expired.
+		 *
+		 * @return void
+		 */
+		public function mo2f_exit_on_expired_session() {
+			if ( wp_doing_ajax() ) {
+				wp_send_json_error( MoWpnsMessages::mo2f_get_message( MoWpnsMessages::SESSION_EXPIRED ) );
+			}
+			wp_safe_redirect( add_query_arg( 'mo2f_session_expired', '1', wp_login_url() ) );
+			exit;
 		}
 
 		/**
@@ -641,15 +696,99 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		 * @return string
 		 */
 		public function mo2f_is_grace_period_expired( $currentuser ) {
-			$grace_period_set_time = get_user_meta( $currentuser->ID, 'mo2f_grace_period_start_time', true );
-			if ( ! $grace_period_set_time ) {
-				return false;
-			}
-			$grace_period = $this->mo2f_get_effective_grace_period_seconds( $currentuser );
+			$grace_period_end = $this->mo2f_get_grace_period_end_time( $currentuser );
+			return $grace_period_end && $grace_period_end <= time();
+		}
 
-			$total_grace_period = $grace_period + (int) $grace_period_set_time;
-			$current_time_stamp = strtotime( current_datetime()->format( 'h:ia M d Y' ) );
-			return $total_grace_period <= $current_time_stamp;
+		/**
+		 * Starts the user's grace period clock if it has not started yet.
+		 *
+		 * @param int $user_id User ID.
+		 * @return void
+		 */
+		public function mo2f_start_grace_period( $user_id ) {
+			if ( $user_id && ! get_user_meta( $user_id, 'mo2f_grace_period_start_time', true ) ) {
+				update_user_meta( $user_id, 'mo2f_grace_period_start_time', time() );
+				update_user_meta( $user_id, 'mo2f_grace_period_start_utc', 1 );
+			}
+		}
+
+		/**
+		 * Returns the grace period start as a Unix timestamp, converting legacy
+		 * values that were stored as site-local wall-clock minutes.
+		 *
+		 * @param int $user_id User ID.
+		 * @return int Unix timestamp, or 0 if the grace period has not started.
+		 */
+		public function mo2f_get_grace_period_start_time( $user_id ) {
+			$start_time = (int) get_user_meta( $user_id, 'mo2f_grace_period_start_time', true );
+			if ( ! $start_time ) {
+				return 0;
+			}
+			if ( ! get_user_meta( $user_id, 'mo2f_grace_period_start_utc', true ) ) {
+				try {
+					$local_time = new \DateTimeImmutable( gmdate( 'Y-m-d H:i:s', $start_time ), wp_timezone() );
+					$start_time = $local_time->getTimestamp();
+				} catch ( \Exception $e ) {
+					$start_time = $start_time - (int) ( (float) get_option( 'gmt_offset' ) * HOUR_IN_SECONDS );
+				}
+				update_user_meta( $user_id, 'mo2f_grace_period_start_time', $start_time );
+				update_user_meta( $user_id, 'mo2f_grace_period_start_utc', 1 );
+			}
+			return $start_time;
+		}
+
+		/**
+		 * Returns when the user's grace period ends.
+		 *
+		 * @param \WP_User $currentuser User.
+		 * @return int Unix timestamp, or 0 if the grace period has not started.
+		 */
+		public function mo2f_get_grace_period_end_time( $currentuser ) {
+			$start_time = $this->mo2f_get_grace_period_start_time( $currentuser->ID );
+			return $start_time ? $start_time + $this->mo2f_get_effective_grace_period_seconds( $currentuser ) : 0;
+		}
+
+		/**
+		 * Returns the grace reminder style ('login_page' or 'dashboard_notice').
+		 *
+		 * @return string
+		 */
+		public function mo2f_get_grace_reminder_style() {
+			return MoWpnsConstants::GRACE_REMINDER_DASHBOARD_NOTICE === get_site_option( 'mo2f_grace_reminder_style' ) ? MoWpnsConstants::GRACE_REMINDER_DASHBOARD_NOTICE : MoWpnsConstants::GRACE_REMINDER_LOGIN_PAGE;
+		}
+
+		/**
+		 * Formats a grace period deadline in the site timezone.
+		 *
+		 * @param int $timestamp Unix timestamp.
+		 * @return string
+		 */
+		public function mo2f_format_grace_deadline( $timestamp ) {
+			return wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $timestamp );
+		}
+
+		/**
+		 * Returns the "set up 2FA by" message shown during the grace period.
+		 *
+		 * @param \WP_User $currentuser User.
+		 * @return string
+		 */
+		public function mo2f_get_grace_deadline_message( $currentuser ) {
+			$grace_period_end = $this->mo2f_get_grace_period_end_time( $currentuser );
+			if ( ! $grace_period_end ) {
+				return sprintf(
+					/* translators: %s: grace period duration, e.g. "2 days". */
+					__( 'You must set up two-factor authentication within %s.', 'miniorange-2-factor-authentication' ),
+					human_time_diff( 0, $this->mo2f_get_effective_grace_period_seconds( $currentuser ) )
+				);
+			}
+			return sprintf(
+				/* translators: 1: deadline date and time, 2: time left, e.g. "2 days". */
+				__( 'You must set up two-factor authentication by %1$s (%2$s left).', 'miniorange-2-factor-authentication' ),
+				$this->mo2f_format_grace_deadline( $grace_period_end ),
+				human_time_diff( time(), $grace_period_end )
+			);
 		}
 
 		/**
@@ -1820,8 +1959,8 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 				$input_id = 'mo2f_kba_ans' . $i;
 				$html    .= '<td>';
 				$html    .= '<input class="mo2f_table_textbox" type="password" name="' . esc_attr( $input_id ) . '" id="' . esc_attr( $input_id ) . '"';
-				$html    .= ' title="' . esc_attr__( 'Only alphanumeric letters with special characters(_@.$#&amp;+-) are allowed.', 'miniorange-2-factor-authentication' ) . '"';
-				$html    .= ' pattern="(?=\\S)[A-Za-z0-9_@.$#&amp;+\-\s]{1,100}" required="true" placeholder="' . esc_attr__( 'Enter your answer', 'miniorange-2-factor-authentication' ) . '"/>';
+				$html    .= ' title="' . esc_attr__( 'Use letters, numbers, spaces, apostrophes, hyphens and the characters _@.$#&+ (up to 100 characters).', 'miniorange-2-factor-authentication' ) . '"';
+				$html    .= ' pattern="(?=\\S)[\p{L}\p{M}\p{N}_@.$#&amp;+\'\u{2019}\-\s]{1,100}" required="true" placeholder="' . esc_attr__( 'Enter your answer', 'miniorange-2-factor-authentication' ) . '"/>';
 				$html    .= '</td>';
 				$html    .= '</tr>';
 			}
@@ -2018,7 +2157,7 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 				jQuery("a[href=\"#mo2f_backup_option\"]").each(function() { this.style.setProperty("display", "none", "important"); });
 				var attemptSpan = document.getElementById("mo2f_attempt_span");
 				if (attemptSpan) { attemptSpan.textContent = "0"; }
-				mo2f_show_message("' . esc_js( __( 'Too many incorrect attempts. Please wait', 'miniorange-2-factor-authentication' ) ) . ' <span id=\"mo2f_lockout_timer\"></span> ' . esc_js( __( 'before trying again.', 'miniorange-2-factor-authentication' ) ) . '");
+				mo2f_show_message("' . esc_js( __( 'Too many incorrect attempts. Please wait', 'miniorange-2-factor-authentication' ) ) . ' <span id=\"mo2f_lockout_timer\"></span> ' . esc_js( __( 'before trying again.', 'miniorange-2-factor-authentication' ) ) . ' ' . esc_js( __( 'A site administrator can unlock your account sooner if needed.', 'miniorange-2-factor-authentication' ) ) . '");
 				var render = function() {
 					var m = Math.floor(remaining / 60);
 					var s = remaining % 60;
@@ -2116,6 +2255,20 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		}
 
 		/**
+		 * Returns where a user can set up or manage their own 2FA: the WooCommerce My Account
+		 * two-factor tab for users who cannot use wp-admin, otherwise the Setup 2FA page.
+		 *
+		 * @param \WP_User $user User.
+		 * @return string
+		 */
+		public static function mo2f_get_user_setup_url( $user ) {
+			if ( function_exists( 'wc_get_account_endpoint_url' ) && ! user_can( $user, 'edit_posts' ) ) {
+				return wc_get_account_endpoint_url( \TwoFA\Handler\Mo2f_Setup_Shortcode::WC_ENDPOINT );
+			}
+			return admin_url( 'admin.php?page=mo_2fa_my_account&subpage=setupyour2fa' );
+		}
+
+		/**
 		 * Returns the HTML5 doctype once per request for the standalone 2FA pages, so they render in standards mode.
 		 *
 		 * @return string
@@ -2127,6 +2280,15 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			}
 			$printed = true;
 			return "<!DOCTYPE html>\n";
+		}
+
+		/**
+		 * Returns the opening html tag carrying the site language attributes for the standalone 2FA pages.
+		 *
+		 * @return string
+		 */
+		public static function mo2f_html_open_tag() {
+			return '<html ' . get_language_attributes() . '>';
 		}
 
 		/**
@@ -2557,7 +2719,70 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			if ( get_site_option( 'duo_credentials_save_successfully' ) ) {
 				array_push( $methods, 'DUO' );
 			}
+			if ( ! apply_filters( 'mo2f_is_lv_needed', false ) ) {
+				$disabled_methods = array_diff( self::mo2f_get_free_methods(), self::mo2f_get_enabled_free_methods() );
+				$methods          = array_values( array_diff( $methods, $disabled_methods ) );
+			}
 			return $methods;
+		}
+
+		/**
+		 * Returns the methods available in the free plan.
+		 *
+		 * @return array
+		 */
+		public static function mo2f_get_free_methods() {
+			return array( MoWpnsConstants::GOOGLE_AUTHENTICATOR, MoWpnsConstants::OTP_OVER_EMAIL, MoWpnsConstants::SECURITY_QUESTIONS, MoWpnsConstants::PASSKEY );
+		}
+
+		/**
+		 * Returns the free methods the admin allowed users to choose from.
+		 *
+		 * All free methods are allowed until a selection is saved from the setup wizard.
+		 *
+		 * @return array
+		 */
+		public static function mo2f_get_enabled_free_methods() {
+			$free_methods = self::mo2f_get_free_methods();
+			if ( ! get_site_option( 'mo2f_free_methods_selection_saved' ) ) {
+				return $free_methods;
+			}
+			$enabled = array_values( array_intersect( $free_methods, (array) get_site_option( 'mo2f_auth_methods_for_users', array() ) ) );
+			return empty( $enabled ) ? $free_methods : $enabled;
+		}
+
+		/**
+		 * Returns the free methods the admin turned off for users.
+		 *
+		 * @return array
+		 */
+		public static function mo2f_get_disabled_free_methods() {
+			if ( apply_filters( 'mo2f_is_lv_needed', false ) ) {
+				return array();
+			}
+			return array_values( array_diff( self::mo2f_get_free_methods(), self::mo2f_get_enabled_free_methods() ) );
+		}
+
+		/**
+		 * Checks whether a user may configure or use the given method.
+		 *
+		 * A turned-off free method stays allowed for the user who already has it as the active method.
+		 *
+		 * @param int    $user_id User ID.
+		 * @param string $method  Method name.
+		 * @return bool
+		 */
+		public static function mo2f_is_method_allowed_for_user( $user_id, $method ) {
+			global $mo2fdb_queries;
+			$normalize = static function ( $name ) {
+				return strtoupper( str_replace( ' ', '', (string) $name ) );
+			};
+			$method    = $normalize( $method );
+			$disabled  = array_map( $normalize, self::mo2f_get_disabled_free_methods() );
+			if ( ! in_array( $method, $disabled, true ) ) {
+				return true;
+			}
+			return ! empty( $user_id ) && $normalize( $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user_id ) ) === $method;
 		}
 
 		/**
@@ -2613,11 +2838,11 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			foreach ( $usertranscations as $usertranscation ) {
 					echo '<tr><td>' . esc_html( $usertranscation->ip_address ) . '</td><td>' . esc_html( $usertranscation->username ) . '</td><td>';
 				if ( MoWpnsConstants::FAILED === $usertranscation->status || MoWpnsConstants::PAST_FAILED === $usertranscation->status ) {
-					echo '<span style=color:red>' . esc_html( MoWpnsConstants::FAILED ) . '</span>';
+					echo '<span style=color:red>' . esc_html__( 'failed', 'miniorange-2-factor-authentication' ) . '</span>';
 				} elseif ( MoWpnsConstants::SUCCESS === $usertranscation->status ) {
-					echo '<span style=color:green>' . esc_html( MoWpnsConstants::SUCCESS ) . '</span>';
+					echo '<span style=color:green>' . esc_html__( 'success', 'miniorange-2-factor-authentication' ) . '</span>';
 				} else {
-					echo 'N/A';
+					esc_html_e( 'N/A', 'miniorange-2-factor-authentication' );
 				}
 				echo '</td><td>' . esc_html( gmdate( 'M j, Y, g:i:s a', $usertranscation->created_timestamp ) ) . '</td></tr>';
 			}
@@ -2644,17 +2869,31 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 		}
 
 		/**
+		 * URL to send users to after they finish setting up 2FA, empty for the default.
+		 *
+		 * @return string
+		 */
+		public static function mo2f_get_after_setup_redirect_url() {
+			$url = trim( (string) get_site_option( 'mo2f_redirect_after_setup_url', '' ) );
+			return '' === $url ? '' : wp_validate_redirect( $url, '' );
+		}
+
+		/**
 		 * This function redirect user to given url.
 		 *
 		 * @param object $user object containing user details.
 		 * @param string $redirect_to redirect url.
+		 * @param bool   $after_setup Whether the user just finished setting up 2FA.
 		 * @return void
 		 */
-		public function mo2f_redirect_user_to( $user, $redirect_to ) {
+		public function mo2f_redirect_user_to( $user, $redirect_to, $after_setup = false ) {
 			$roles            = $user->roles;
 			$current_role     = array_shift( $roles );
 			$redirection_type = get_site_option( 'mo2f_redirect_url_for_users', 'redirect_all' );
-			if ( get_site_option( 'mo2f_enable_custom_redirect' ) ) {
+			$after_setup_url  = $after_setup ? self::mo2f_get_after_setup_redirect_url() : '';
+			if ( '' !== $after_setup_url ) {
+				$redirect_url = $after_setup_url;
+			} elseif ( get_site_option( 'mo2f_enable_custom_redirect' ) ) {
 				if ( 'redirect_all' === $redirection_type ) {
 					$redirect_url = get_option( 'mo2f_custom_redirect_url', ! empty( $redirect_to ) ? $redirect_to : home_url() );
 				} else {
@@ -2761,11 +3000,11 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			$rows   = array();
 
 			foreach ( $result['rows'] as $transaction ) {
-				$status = 'N/A';
+				$status = esc_html__( 'N/A', 'miniorange-2-factor-authentication' );
 				if ( MoWpnsConstants::FAILED === $transaction->status || MoWpnsConstants::PAST_FAILED === $transaction->status ) {
-					$status = '<span style="color:red">' . esc_html( MoWpnsConstants::FAILED ) . '</span>';
+					$status = '<span style="color:red">' . esc_html__( 'failed', 'miniorange-2-factor-authentication' ) . '</span>';
 				} elseif ( MoWpnsConstants::SUCCESS === $transaction->status ) {
-					$status = '<span style="color:green">' . esc_html( MoWpnsConstants::SUCCESS ) . '</span>';
+					$status = '<span style="color:green">' . esc_html__( 'success', 'miniorange-2-factor-authentication' ) . '</span>';
 				}
 
 				$rows[] = array(
@@ -2863,13 +3102,17 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 				}
 				$user_role            = ! empty( $user->roles ) ? reset( $user->roles ) : '';
 				$mo2f_method_selected = $mo2fdb_queries->mo2f_get_user_detail( 'mo2f_configured_2FA_method', $user->ID );
-				$method_label         = empty( $mo2f_method_selected ) ? 'None' : $mo2f_method_selected;
+				$method_label         = empty( $mo2f_method_selected ) ? __( 'None', 'miniorange-2-factor-authentication' ) : $mo2f_method_selected;
+				$role_cell            = esc_html( $user_role );
+				if ( Mo2f_Main_Handler::mo2f_is_user_excluded_from_2fa( $user ) ) {
+					$role_cell .= ' <span class="mo2f-excluded-badge" style="display:inline-block;margin-left:4px;padding:0 6px;border-radius:8px;background:#f0f0f1;color:#50575e;font-size:11px;">' . esc_html__( 'Excluded from 2FA', 'miniorange-2-factor-authentication' ) . '</span>';
+				}
 
 				if ( 'registered_users' === $report_type ) {
 					$rows[] = array(
 						esc_html( $user->user_login ),
 						esc_html( $user->user_email ),
-						esc_html( $user_role ),
+						$role_cell,
 						'<span>' . esc_html( $method_label ) . '</span>',
 						$this->mo2f_get_reset_2fa_button_html( $user->ID ),
 					);
@@ -2877,7 +3120,7 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 					$rows[] = array(
 						esc_html( $user->user_login ),
 						esc_html( $user->user_email ),
-						esc_html( $user_role ),
+						$role_cell,
 						'<span>' . esc_html( $method_label ) . '</span>',
 						$this->mo2f_get_unblock_user_button_html( $user ),
 					);
@@ -2945,11 +3188,11 @@ if ( ! class_exists( 'Mo2f_Common_Helper' ) ) {
 			echo ' <table  id="mo2f_registered_user_details" class="display" cellspacing="0" width="100%" style="display:none">
       <thead >
         <tr>
-			<th>Username</th>
-			<th>Email</th>
-			<th>Role</th>
-			<th>Method Selected</th>
-			<th>Reset 2-Factor</th>
+			<th>' . esc_html__( 'Username', 'miniorange-2-factor-authentication' ) . '</th>
+			<th>' . esc_html__( 'Email', 'miniorange-2-factor-authentication' ) . '</th>
+			<th>' . esc_html__( 'Role', 'miniorange-2-factor-authentication' ) . '</th>
+			<th>' . esc_html__( 'Method Selected', 'miniorange-2-factor-authentication' ) . '</th>
+			<th>' . esc_html__( 'Reset 2FA', 'miniorange-2-factor-authentication' ) . '</th>
         </tr>
       </thead><tbody></tbody></table>';
 		}

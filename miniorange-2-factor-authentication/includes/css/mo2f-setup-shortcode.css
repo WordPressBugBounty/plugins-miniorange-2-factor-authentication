@@ -1,0 +1,415 @@
+.mo2f-fe-setup {
+	--mo2f-fe-accent: var(--wp--preset--color--contrast, #1d2327);
+	--mo2f-fe-accent-text: var(--wp--preset--color--base, #fff);
+	--mo2f-fe-border: #8c8f94;
+	--mo2f-fe-tint: rgba(128, 128, 128, 0.08);
+	--mo2f-fe-success: #00a32a;
+	--mo2f-fe-radius: 6px;
+	box-sizing: border-box;
+	max-width: 44rem;
+	color: inherit;
+	font: inherit;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+	.mo2f-fe-setup {
+		--mo2f-fe-border: color-mix(in srgb, currentColor 45%, transparent);
+		--mo2f-fe-tint: color-mix(in srgb, currentColor 6%, transparent);
+	}
+}
+
+.mo2f-fe-setup *,
+.mo2f-fe-setup *::before,
+.mo2f-fe-setup *::after {
+	box-sizing: border-box;
+}
+
+.mo2f-fe-setup [hidden] {
+	display: none !important;
+}
+
+.mo2f-fe-setup p {
+	margin: 0 0 1em;
+}
+
+.mo2f-fe-setup .mo2f-fe-title {
+	margin: 0 0 0.75em;
+}
+
+.mo2f-fe-setup .mo2f-fe-status {
+	padding: 1em 1.25em;
+	margin-bottom: 1.25em;
+	border: 1px solid var(--mo2f-fe-border);
+	border-left: 4px solid var(--mo2f-fe-success);
+	border-radius: var(--mo2f-fe-radius);
+	background: var(--mo2f-fe-tint);
+}
+
+.mo2f-fe-setup .mo2f-fe-status {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+}
+
+.mo2f-fe-setup .mo2f-fe-status-text {
+	flex: 1 1 100%;
+	font-weight: 600;
+}
+
+.mo2f-fe-setup .mo2f-fe-status > * {
+	margin: 0;
+}
+
+.mo2f-fe-setup .mo2f-fe-methods {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	min-width: 0;
+	margin: 0 0 1.25em;
+	padding: 0;
+	border: 0;
+}
+
+.mo2f-fe-setup .mo2f-fe-methods legend {
+	width: 100%;
+	margin-bottom: 0.5em;
+	padding: 0;
+	font-weight: 600;
+}
+
+.mo2f-fe-setup .mo2f-fe-method {
+	display: flex;
+	flex: 1 1 12em;
+	align-items: center;
+	gap: 0.6em;
+	min-height: 44px;
+	margin: 0;
+	padding: 0.6em 0.9em;
+	border: 1px solid var(--mo2f-fe-border);
+	border-radius: var(--mo2f-fe-radius);
+	cursor: pointer;
+}
+
+.mo2f-fe-setup .mo2f-fe-method input {
+	flex: none;
+	width: 1.1em;
+	height: 1.1em;
+	margin: 0;
+	accent-color: var(--mo2f-fe-accent);
+}
+
+.mo2f-fe-setup .mo2f-fe-method:hover,
+.mo2f-fe-setup .mo2f-fe-method:has(input:checked) {
+	background: var(--mo2f-fe-tint);
+	border-color: currentColor;
+}
+
+.mo2f-fe-setup .mo2f-fe-method:has(input:checked) {
+	box-shadow: inset 0 0 0 1px currentColor;
+	font-weight: 600;
+}
+
+.mo2f-fe-setup .mo2f-fe-panel {
+	margin-bottom: 1em;
+	padding: 1.25em;
+	border: 1px solid var(--mo2f-fe-border);
+	border-radius: var(--mo2f-fe-radius);
+}
+
+.mo2f-fe-setup .mo2f-fe-panel > :last-child {
+	margin-bottom: 0;
+}
+
+.mo2f-fe-setup .mo2f-fe-steps {
+	margin: 0;
+	padding-left: 1.4em;
+}
+
+.mo2f-fe-setup .mo2f-fe-steps li {
+	margin-bottom: 1em;
+}
+
+.mo2f-fe-setup .mo2f-fe-steps li:last-child {
+	margin-bottom: 0;
+}
+
+.mo2f-fe-setup .mo2f-fe-qr {
+	display: inline-block;
+	margin: 0.75em 0 0;
+	padding: 10px;
+	border-radius: var(--mo2f-fe-radius);
+	background: #fff;
+	line-height: 0;
+}
+
+.mo2f-fe-setup .mo2f-fe-qr img,
+.mo2f-fe-setup .mo2f-fe-qr canvas {
+	display: block;
+	width: 180px;
+	max-width: 100%;
+	height: auto;
+}
+
+.mo2f-fe-setup .mo2f-fe-secret {
+	display: inline-block;
+	padding: 0.15em 0.4em;
+	border-radius: 4px;
+	background: var(--mo2f-fe-tint);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	letter-spacing: 0.05em;
+	word-break: break-all;
+}
+
+.mo2f-fe-setup label {
+	display: block;
+	margin-bottom: 0.35em;
+}
+
+.mo2f-fe-setup .mo2f-fe-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: stretch;
+	gap: 0.5em;
+}
+
+.mo2f-fe-setup .mo2f-fe-input,
+.mo2f-fe-setup .mo2f-fe-kba input,
+.mo2f-fe-setup .mo2f-fe-kba select {
+	max-width: 100%;
+	min-height: 44px;
+	margin: 0;
+	padding: 0.5em 0.75em;
+	border: 1px solid var(--mo2f-fe-border);
+	border-radius: var(--mo2f-fe-radius);
+	background-color: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba select option {
+	color: #1d2327;
+	background: #fff;
+}
+
+.mo2f-fe-setup .mo2f-fe-input[readonly] {
+	background: var(--mo2f-fe-tint);
+}
+
+.mo2f-fe-setup .mo2f-fe-code {
+	width: 9em;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 1.15em;
+	letter-spacing: 0.2em;
+}
+
+.mo2f-fe-setup .mo2f-fe-email {
+	flex: 1 1 14em;
+	width: 22em;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba .mo2f_kba_header_background {
+	margin-bottom: 0.75em;
+	font-weight: 600;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba > br {
+	display: none;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba table {
+	width: 100%;
+	margin: 0 0 1em;
+	border: 0;
+	border-collapse: collapse;
+	table-layout: auto;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba th,
+.mo2f-fe-setup .mo2f-fe-kba td {
+	padding: 0.4em;
+	border: 0;
+	background: none;
+	text-align: left;
+	vertical-align: middle;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba th {
+	font-weight: 600;
+	border-bottom: 1px solid var(--mo2f-fe-border);
+}
+
+.mo2f-fe-setup .mo2f-fe-kba td:first-child,
+.mo2f-fe-setup .mo2f-fe-kba th:first-child {
+	width: 2.5em;
+	white-space: nowrap;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba td:last-child,
+.mo2f-fe-setup .mo2f-fe-kba th:last-child {
+	width: 40%;
+}
+
+.mo2f-fe-setup .mo2f-fe-kba select,
+.mo2f-fe-setup .mo2f-fe-kba input {
+	width: 100%;
+}
+
+.mo2f-fe-setup .mo2f-fe-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+}
+
+.mo2f-fe-setup button.button,
+.mo2f-fe-setup .mo2f-fe-btn.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	margin: 0;
+	padding: 0.5em 1.1em;
+	border: 1px solid currentColor;
+	border-radius: var(--mo2f-fe-radius);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.2;
+	text-decoration: none;
+	text-shadow: none;
+	box-shadow: none;
+	cursor: pointer;
+}
+
+.mo2f-fe-setup button.button:hover,
+.mo2f-fe-setup .mo2f-fe-btn.button:hover {
+	background: var(--mo2f-fe-tint);
+	color: inherit;
+}
+
+.mo2f-fe-setup .mo2f-fe-btn.mo2f-fe-btn-primary,
+.mo2f-fe-setup .mo2f-fe-btn.mo2f-fe-btn-primary:hover {
+	border-color: var(--mo2f-fe-accent);
+	background: var(--mo2f-fe-accent);
+	color: var(--mo2f-fe-accent-text);
+}
+
+.mo2f-fe-setup .mo2f-fe-btn.mo2f-fe-btn-primary:hover {
+	opacity: 0.88;
+}
+
+.mo2f-fe-setup button.button:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.mo2f-fe-setup button:focus-visible,
+.mo2f-fe-setup input:focus-visible,
+.mo2f-fe-setup select:focus-visible,
+.mo2f-fe-setup a:focus-visible {
+	outline: 2px solid var(--mo2f-fe-accent);
+	outline-offset: 2px;
+}
+
+.mo2f-fe-setup .mo2f-fe-method:has(input:focus-visible) {
+	outline: 2px solid var(--mo2f-fe-accent);
+	outline-offset: 2px;
+}
+
+.mo2f-fe-setup .mo2f-fe-method input:focus-visible {
+	outline: none;
+}
+
+.mo2f-fe-setup .mo2f-fe-notice,
+.mo2f-fe-setup .mo2f-fe-msg:not(:empty) {
+	padding: 0.75em 1em;
+	border-left: 4px solid currentColor;
+	border-radius: 0 var(--mo2f-fe-radius) var(--mo2f-fe-radius) 0;
+	background: var(--mo2f-fe-tint);
+}
+
+.mo2f-fe-setup .mo2f-fe-notice-success {
+	border-left-color: var(--mo2f-fe-success);
+}
+
+.mo2f-fe-setup .mo2f-fe-msg:empty {
+	margin: 0;
+}
+
+.mo2f-fe-setup .mo2f-fe-codes-wrap {
+	margin-bottom: 1em;
+	padding: 1.25em;
+	border: 1px dashed var(--mo2f-fe-border);
+	border-radius: var(--mo2f-fe-radius);
+}
+
+.mo2f-fe-setup .mo2f-fe-codes {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(9em, 1fr));
+	gap: 0.4em 1.5em;
+	margin: 0 0 1em;
+	padding: 0.75em 1em 0.75em 2.5em;
+	border-radius: var(--mo2f-fe-radius);
+	background: var(--mo2f-fe-tint);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 1.1em;
+	letter-spacing: 0.05em;
+}
+
+.mo2f-fe-setup .mo2f-fe-codes-emailed {
+	font-style: italic;
+}
+
+.mo2f-fe-setup .mo2f-optout-form {
+	margin: 0;
+}
+
+@media (max-width: 600px) {
+	.mo2f-fe-setup .mo2f-fe-panel,
+	.mo2f-fe-setup .mo2f-fe-codes-wrap {
+		padding: 1em;
+	}
+
+	.mo2f-fe-setup .mo2f-fe-kba table,
+	.mo2f-fe-setup .mo2f-fe-kba tbody,
+	.mo2f-fe-setup .mo2f-fe-kba tr,
+	.mo2f-fe-setup .mo2f-fe-kba td,
+	.mo2f-fe-setup .mo2f-fe-kba td:last-child {
+		display: block;
+		width: 100%;
+	}
+
+	.mo2f-fe-setup .mo2f-fe-kba thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
+	.mo2f-fe-setup .mo2f-fe-kba tr {
+		margin-bottom: 0.75em;
+		padding-bottom: 0.75em;
+		border-bottom: 1px solid var(--mo2f-fe-border);
+	}
+
+	.mo2f-fe-setup .mo2f-fe-kba td {
+		padding: 0.25em 0;
+	}
+
+	.mo2f-fe-setup .mo2f-fe-kba td:first-child {
+		width: auto;
+		font-weight: 600;
+	}
+
+	.mo2f-fe-setup .mo2f-fe-email {
+		width: 100%;
+	}
+
+	.mo2f-fe-setup .mo2f-fe-actions .mo2f-fe-btn {
+		flex: 1 1 auto;
+	}
+}
